@@ -39,6 +39,7 @@ export interface AnalyzeEvidenceOutput {
   exifSummary: ExifInspectionResult;
   distanceFromReportMeters: number | null;
   isCivicIssue: boolean;
+  aiUnavailable?: boolean;
 }
 
 /**
@@ -87,6 +88,7 @@ export async function analyzeEvidenceAuthenticity(
   let aiVerdict: AuthenticityVerdict | null = null;
   let aiIsFake = false;
   let aiIsCivicIssue = true;
+  let aiUnavailable = false;
 
   if (input.runAiAnalyzer) {
     try {
@@ -111,6 +113,7 @@ export async function analyzeEvidenceAuthenticity(
         aiNotes = [`AI visual check (${aiRes.verdict}): ${aiRes.summary}`];
       }
     } catch (err) {
+      aiUnavailable = true;
       console.warn(
         '[forensics/analyze] Optional AI analyzer unavailable:',
         err instanceof Error ? err.message : err,
@@ -193,5 +196,6 @@ export async function analyzeEvidenceAuthenticity(
     exifSummary: det.exifSummary,
     distanceFromReportMeters: det.distanceFromReportMeters,
     isCivicIssue: aiIsCivicIssue,
+    aiUnavailable,
   };
 }

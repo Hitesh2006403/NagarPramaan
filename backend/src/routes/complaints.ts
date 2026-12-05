@@ -106,6 +106,14 @@ complaintsRouter.post(
         }),
       ]);
 
+      if (enforceAi && forensicsResult.aiUnavailable) {
+        return sendError(
+          res,
+          500,
+          'Photo verification service is temporarily unavailable. Please try submitting again.',
+        );
+      }
+
       if (enforceAi && forensicsResult.authenticity.is_fake) {
         return res.status(422).json({
           error: `Photo rejected by AI Fake-Image Detector: ${forensicsResult.authenticity.summary}`,

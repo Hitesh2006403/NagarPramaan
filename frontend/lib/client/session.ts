@@ -173,14 +173,17 @@ export async function completeRoleOnboarding(
   });
 
   if (!response.ok) {
-    let message = "Unable to assign role";
+    let message =
+      response.status >= 500
+        ? "Server connection error. Make sure the backend is running on port 4000."
+        : `Unable to assign role (HTTP ${response.status}).`;
     try {
       const body = (await response.json()) as { error?: string };
       if (body?.error) {
         message = body.error;
       }
     } catch {
-      // ignore parse failure
+      // keep status-aware fallback message
     }
     throw new Error(message);
   }

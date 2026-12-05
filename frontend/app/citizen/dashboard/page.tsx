@@ -93,8 +93,12 @@ export default function CitizenDashboardPage() {
 
   const complaints = data?.complaints ?? [];
   const nearbyComplaints = nearbyData?.complaints ?? [];
-  const wardRatings = ratingsData?.ward_ratings ?? [];
-  const contractorRatings = ratingsData?.contractor_ratings ?? [];
+  const wardRatings = (ratingsData?.ward_ratings ?? []).filter(
+    (w) => w.total_complaints > 0,
+  );
+  const contractorRatings = (ratingsData?.contractor_ratings ?? []).filter(
+    (c) => c.total_assignments > 0,
+  );
 
   const openCount = complaints.filter(
     (c) => c.status !== "VERIFIED_COMPLETE",
@@ -563,18 +567,22 @@ export default function CitizenDashboardPage() {
       <section className="space-y-4 border-t border-border pt-6">
         <div>
           <h2 className="font-heading text-xl font-bold text-foreground">
-            Ward & Contractor Performance Ratings
+            Ward & Contractor Ratings
           </h2>
           <p className="text-xs text-foreground-secondary">
-            Live weighted 5-star scores calculated from verified repairs, citizen feedback, and completion times.
+            Live scores calculated from verified repairs and citizen feedback.
           </p>
         </div>
 
         {ratingsLoading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-32 w-full" />
           </div>
+        ) : wardRatings.length === 0 && contractorRatings.length === 0 ? (
+          <p className="text-sm text-foreground-muted">
+            No active ward or contractor ratings yet.
+          </p>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {wardRatings.map((wr) => (

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Button } from "@/components/ui/button";
@@ -160,21 +160,11 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
             roleTheme.heroBg,
           )}
         >
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <BrandLogo dark subtitle="Civic Governance" />
-              <span
-                className={cn(
-                  "rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide",
-                  roleTheme.heroPill,
-                )}
-              >
-                {copy.badge}
-              </span>
-            </div>
+          <div className="space-y-5">
+            <BrandLogo dark />
 
-            <div className="space-y-3 pt-2">
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/65">
+            <div className="space-y-2.5 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
                 Say it. Fix it. Prove it.
               </p>
               <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
@@ -184,38 +174,19 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                 {copy.subtitle}
               </p>
             </div>
-
-            <ul className="space-y-2.5 border-t border-white/15 pt-5 text-xs text-white/90">
-              {roleTheme.capabilities.map((cap) => (
-                <li key={cap} className="flex items-start gap-2.5">
-                  <CheckCircle2
-                    className="mt-0.5 h-4 w-4 shrink-0 text-white/80"
-                    aria-hidden="true"
-                  />
-                  <span>{cap}</span>
-                </li>
-              ))}
-            </ul>
           </div>
 
-          <div className="mt-8 space-y-3">
-            <div className="flex items-start gap-2.5 rounded-xl border border-white/15 bg-white/10 p-3.5 text-xs leading-relaxed text-white/90">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/80" aria-hidden="true" />
-              <span>{copy.accentNote}</span>
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] text-white/65">
-              <span>NagarPramaan Verification Platform</span>
-              {copy.showBackToPortals ? (
-                <Link
-                  href="/login"
-                  className="inline-flex items-center gap-1 font-semibold text-white hover:underline"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  Switch portal
-                </Link>
-              ) : null}
-            </div>
+          <div className="mt-8 flex items-center justify-between text-xs text-white/70">
+            <span>NagarPramaan</span>
+            {copy.showBackToPortals ? (
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1 font-semibold text-white hover:underline"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Switch portal
+              </Link>
+            ) : null}
           </div>
         </section>
 

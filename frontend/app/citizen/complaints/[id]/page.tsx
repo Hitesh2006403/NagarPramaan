@@ -62,6 +62,7 @@ export default function CitizenComplaintDetailPage() {
 
   const [comment, setComment] = React.useState("");
   const [qualityRating, setQualityRating] = React.useState<number>(5);
+  const [ratingTouched, setRatingTouched] = React.useState(false);
   const [confirmChoice, setConfirmChoice] =
     React.useState<CitizenResponseInput | null>(null);
   const [sending, setSending] = React.useState(false);
@@ -335,7 +336,10 @@ export default function CitizenComplaintDetailPage() {
                       <button
                         key={star}
                         type="button"
-                        onClick={() => setQualityRating(star)}
+                        onClick={() => {
+                          setQualityRating(star);
+                          setRatingTouched(true);
+                        }}
                         aria-label={`Rate ${star} stars`}
                         className="cursor-pointer rounded-lg p-1 transition-transform hover:scale-110"
                       >
@@ -411,7 +415,18 @@ export default function CitizenComplaintDetailPage() {
                         key={opt.value}
                         type="button"
                         disabled={!isOnline}
-                        onClick={() => setConfirmChoice(opt.value)}
+                        onClick={() => {
+                          setConfirmChoice(opt.value);
+                          if (!ratingTouched) {
+                            setQualityRating(
+                              opt.value === "FIXED"
+                                ? 5
+                                : opt.value === "PARTIALLY_FIXED"
+                                  ? 3
+                                  : 1,
+                            );
+                          }
+                        }}
                         className={cn(
                           "min-h-[44px] rounded-xl border px-4 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer",
                           opt.tone,

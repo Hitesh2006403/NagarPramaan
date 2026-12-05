@@ -3,11 +3,9 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  CheckCircle2,
   ClipboardCheck,
   Eye,
   EyeOff,
-  Lock,
   UserCheck,
   Wrench,
 } from "lucide-react";
@@ -185,60 +183,34 @@ function UnifiedLoginInner() {
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl items-center px-4 py-8 sm:px-6">
       <div className="grid w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_8px_30px_rgb(15,23,42,0.06)] md:grid-cols-12">
-        {/* Left role-themed Gov-Tech identity panel */}
+        {/* Left role-themed Gov-Tech identity panel (clean & minimal) */}
         <section
           className={cn(
             "flex flex-col justify-between p-7 text-white transition-colors duration-300 sm:p-9 md:col-span-5",
             roleTheme.heroBg,
           )}
         >
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <BrandLogo dark subtitle="Civic Governance" />
-              <span
-                className={cn(
-                  "rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide",
-                  roleTheme.heroPill,
-                )}
-              >
-                {roleTheme.portalName}
-              </span>
-            </div>
+          <div className="space-y-5">
+            <BrandLogo dark />
 
-            <div className="space-y-3 pt-2">
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/65">
+            <div className="space-y-2.5 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
                 Say it. Fix it. Prove it.
               </p>
               <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
-                Verified Civic Accountability
+                {roleTheme.portalName}
               </h1>
               <p className="text-sm leading-relaxed text-white/85">
                 {activeTab.subtitle}
               </p>
             </div>
-
-            <ul className="space-y-2.5 border-t border-white/15 pt-5 text-xs text-white/90">
-              {roleTheme.capabilities.map((cap) => (
-                <li key={cap} className="flex items-start gap-2.5">
-                  <CheckCircle2
-                    className="mt-0.5 h-4 w-4 shrink-0 text-white/80"
-                    aria-hidden="true"
-                  />
-                  <span>{cap}</span>
-                </li>
-              ))}
-            </ul>
           </div>
 
-          <div className="mt-8 space-y-3">
-            <div className="flex items-start gap-2.5 rounded-xl border border-white/15 bg-white/10 p-3.5 text-xs leading-relaxed text-white/90">
-              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white/80" aria-hidden="true" />
-              <span>{activeTab.note}</span>
-            </div>
-            <p className="text-[11px] text-white/55">
-              Backed by tamper-evident SHA-256 audit logging & role-scoped database policies.
-            </p>
-          </div>
+          <p className="mt-8 text-xs text-white/70">
+            {selectedRole === "OFFICER"
+              ? "Official email required (.gov.in, .nic.in, .ac.in, .edu.in)"
+              : "NagarPramaan"}
+          </p>
         </section>
 
         {/* Right authentication card */}
@@ -335,11 +307,6 @@ function UnifiedLoginInner() {
                     ? `${activeTab.label} Sign in`
                     : `Create ${activeTab.label} account`}
                 </h2>
-                <p className="mt-0.5 text-xs text-foreground-secondary">
-                  {mode === "signin"
-                    ? "Enter your registered credentials or continue with Google."
-                    : "Register instantly with your name, email, and password — no email confirmation wait."}
-                </p>
               </div>
             </div>
 
