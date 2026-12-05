@@ -4,10 +4,16 @@ import helmet from 'helmet';
 import { getEnv } from './config/env';
 import { sendError } from './lib/validation/http';
 import { adminRouter } from './routes/admin';
+import { aiRouter } from './routes/ai';
 import { assignmentsRouter } from './routes/assignments';
+import { auditRouter } from './routes/audit';
 import { authRouter } from './routes/auth';
+import { citizenResponseRouter } from './routes/citizenResponse';
 import { complaintsRouter } from './routes/complaints';
 import { contractorRouter } from './routes/contractor';
+import { dashboardRouter } from './routes/dashboard';
+import { evidenceRouter } from './routes/evidence';
+import { officerRouter } from './routes/officer';
 
 /**
  * Builds the Express application instance without binding to a port
@@ -52,6 +58,12 @@ export function createApp() {
   app.use('/api', complaintsRouter);
   app.use('/api', assignmentsRouter);
   app.use('/api', contractorRouter);
+  app.use('/api', evidenceRouter);
+  app.use('/api', auditRouter);
+  app.use('/api', citizenResponseRouter);
+  app.use('/api', aiRouter);
+  app.use('/api', officerRouter);
+  app.use('/api', dashboardRouter);
 
   app.use((_req: Request, res: Response) => {
     return sendError(res, 404, 'Route not found');

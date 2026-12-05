@@ -19,10 +19,10 @@ import {
   runAiCompare,
   submitOfficerDecision,
 } from "@/lib/client/api";
-import { WARDS } from "@/lib/client/constants";
 import { type OfficerDecision } from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
 import { useOnlineStatus } from "@/lib/client/use-online";
+import { useWards } from "@/lib/client/use-wards";
 import { cn } from "@/lib/utils";
 
 const DECISION_OPTIONS: {
@@ -52,15 +52,12 @@ const DECISION_OPTIONS: {
   },
 ];
 
-function wardLabel(wardId: string): string {
-  return WARDS.find((w) => w.id === wardId)?.name ?? wardId;
-}
-
 export default function OfficerReviewPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
+  const { getWardName } = useWards();
 
   const { data, error, isLoading, mutate } = useSWR(
     id ? ["complaints.detail", id] : null,
@@ -226,7 +223,7 @@ export default function OfficerReviewPage() {
 
       <PageHeader
         title={data.title}
-        description={`${formatComplaintId(data.id)} · ${data.category} · ${wardLabel(data.ward_id)}`}
+        description={`${formatComplaintId(data.id)} · ${data.category} · ${getWardName(data.ward_id)}`}
         badge={<StatusChip status={data.status} />}
       />
 

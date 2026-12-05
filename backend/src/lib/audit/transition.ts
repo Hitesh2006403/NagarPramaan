@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { ComplaintStatus, Role } from '../../../types/enums';
 import { getSupabaseAdminClient } from '../supabase/admin';
 
@@ -23,79 +24,69 @@ export type ApplyTransitionResult =
   | { ok: true; status: ComplaintStatus }
   | { ok: false; statusCode: 404 | 409 | 500; error: string };
 
-/**
- * Phase 0C audit stub: logs the audit step server-side.
- * Phase 4 replaces applyTransition internally with the atomic database RPC
- * `apply_transition`, preserving this exact function signature.
- */
-function appendAuditStub(
-  complaintId: string,
-  actor: TransitionActor,
-  action: string,
-  details?: Record<string, unknown>,
-) {
-  console.info('[audit:stub]', {
-    complaintId,
-    actorId: actor.id,
-    actorRole: actor.role,
-    action,
-    details: details ?? {},
-    at: new Date().toISOString(),
-  });
+function sortJsonKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sortJsonKeys);
+  }
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      const val = record[key];
+      if (val !== undefined) {
+        sorted[key] = sortJsonKeys(val);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function hashEventDetails(details?: Record<string, unknown>): string {
+  const canonical = JSON.stringify(sortJsonKeys(details ?? {}));
+  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
 /**
  * Single server-side helper allowed to change complaint status.
- * Checks allowed source status (409 on mismatch), updates status with the
- * service-role client, and records each audit step in order.
+ * Atomically checks allowed source state, updates status, and appends
+ * hash-linked audit log rows inside Postgres via `apply_transition`.
  */
 export async function applyTransition(
   input: ApplyTransitionInput,
 ): Promise<ApplyTransitionResult> {
   const admin = getSupabaseAdminClient();
+  const payloadHash = hashEventDetails(input.details);
 
-  const { data: complaint, error: readError } = await admin
-    .from('complaints')
-    .select('id, status')
-    .eq('id', input.complaintId)
-    .maybeSingle();
+  const stepsPayload = input.steps.map((s) => ({
+    to_status: s.toStatus ?? null,
+    action: s.action,
+  }));
 
-  if (readError) {
-    console.error('[transition] Failed reading complaint:', readError.message);
+  const { data, error } = await admin.rpc('apply_transition', {
+    p_complaint_id: input.complaintId,
+    p_allowed_from: input.allowedFrom,
+    p_steps: stepsPayload,
+    p_actor_id: input.actor.id,
+    p_actor_role: input.actor.role,
+    p_payload_hash: payloadHash,
+  });
+
+  if (error) {
+    if (error.code === 'P0002' || error.message.includes('COMPLAINT_NOT_FOUND')) {
+      return { ok: false, statusCode: 404, error: 'Complaint not found' };
+    }
+    if (error.code === 'P0001' && error.message.includes('INVALID_STATE:')) {
+      const state = error.message.split('INVALID_STATE:')[1]?.trim() ?? 'unknown';
+      return {
+        ok: false,
+        statusCode: 409,
+        error: `Action not allowed while complaint status is ${state}`,
+      };
+    }
+    console.error('[transition] apply_transition RPC error:', error.message);
     return { ok: false, statusCode: 500, error: 'Unable to update complaint status' };
   }
 
-  if (!complaint) {
-    return { ok: false, statusCode: 404, error: 'Complaint not found' };
-  }
-
-  const currentStatus = complaint.status as ComplaintStatus;
-  if (!input.allowedFrom.includes(currentStatus)) {
-    return {
-      ok: false,
-      statusCode: 409,
-      error: `Action not allowed while complaint status is ${currentStatus}`,
-    };
-  }
-
-  let latestStatus: ComplaintStatus = currentStatus;
-  for (const step of input.steps) {
-    if (step.toStatus && step.toStatus !== latestStatus) {
-      const { error: updateError } = await admin
-        .from('complaints')
-        .update({ status: step.toStatus })
-        .eq('id', input.complaintId);
-
-      if (updateError) {
-        console.error('[transition] Failed updating complaint status:', updateError.message);
-        return { ok: false, statusCode: 500, error: 'Unable to update complaint status' };
-      }
-
-      latestStatus = step.toStatus;
-    }
-
-    appendAuditStub(input.complaintId, input.actor, step.action, input.details);
-  }
-
-  return { ok: true, status: latestStatus };
+  return { ok: true, status: data as ComplaintStatus };
 }

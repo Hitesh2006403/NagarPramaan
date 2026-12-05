@@ -10,14 +10,11 @@ import { StatusChip } from "@/components/shared/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getContractorJobs } from "@/lib/client/api";
-import { WARDS } from "@/lib/client/constants";
 import { formatComplaintId } from "@/lib/client/format";
-
-function wardLabel(wardId: string): string {
-  return WARDS.find((w) => w.id === wardId)?.name ?? wardId;
-}
+import { useWards } from "@/lib/client/use-wards";
 
 export default function ContractorDashboardPage() {
+  const { getWardName } = useWards();
   const { data, error, isLoading, mutate } = useSWR(
     "contractor.jobs",
     getContractorJobs,
@@ -92,7 +89,7 @@ export default function ContractorDashboardPage() {
                         {job.title}
                       </h2>
                       <p className="mt-0.5 text-xs text-foreground-secondary">
-                        {wardLabel(job.ward_id)}
+                        {getWardName(job.ward_id)}
                       </p>
                     </div>
                     <ChevronRight

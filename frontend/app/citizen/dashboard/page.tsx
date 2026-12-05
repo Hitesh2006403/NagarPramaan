@@ -10,14 +10,11 @@ import { StatusChip } from "@/components/shared/StatusChip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getComplaints } from "@/lib/client/api";
-import { WARDS } from "@/lib/client/constants";
 import { formatComplaintId } from "@/lib/client/format";
-
-function wardLabel(wardId: string): string {
-  return WARDS.find((w) => w.id === wardId)?.name ?? wardId;
-}
+import { useWards } from "@/lib/client/use-wards";
 
 export default function CitizenDashboardPage() {
+  const { getWardName } = useWards();
   const { data, error, isLoading, mutate } = useSWR(
     "complaints.list",
     getComplaints,
@@ -142,7 +139,7 @@ export default function CitizenDashboardPage() {
                       {item.title}
                     </h2>
                     <p className="mt-0.5 truncate text-xs text-foreground-secondary">
-                      {item.category} · {wardLabel(item.ward_id)}
+                      {item.category} · {getWardName(item.ward_id)}
                     </p>
                   </div>
                 </CardContent>

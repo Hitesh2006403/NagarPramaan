@@ -13,8 +13,8 @@ import { createComplaint } from "@/lib/client/api";
 import {
   COMPLAINT_CATEGORIES,
   CONSENT_VERSION,
-  WARDS,
 } from "@/lib/client/constants";
+import { useWards } from "@/lib/client/use-wards";
 import { formatComplaintId } from "@/lib/client/format";
 import { downscaleImageFile } from "@/lib/client/image";
 import { useOnlineStatus } from "@/lib/client/use-online";
@@ -41,6 +41,7 @@ export default function CitizenReportPage() {
   const { mutate } = useSWRConfig();
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
+  const { wards } = useWards();
 
   const [step, setStep] = React.useState<1 | 2>(1);
   const [consentChecked, setConsentChecked] = React.useState(false);
@@ -360,7 +361,7 @@ export default function CitizenReportPage() {
                   className="h-11 w-full rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <option value="">Select a ward</option>
-                  {WARDS.map((w) => (
+                  {wards.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
                     </option>

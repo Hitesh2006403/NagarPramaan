@@ -20,17 +20,14 @@ import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { getContractorJobs, runAiCompare } from "@/lib/client/api";
-import { WARDS } from "@/lib/client/constants";
 import { formatComplaintId } from "@/lib/client/format";
-
-function wardLabel(wardId: string): string {
-  return WARDS.find((w) => w.id === wardId)?.name ?? wardId;
-}
+import { useWards } from "@/lib/client/use-wards";
 
 export default function ContractorJobDetailPage() {
   const params = useParams<{ id: string }>();
   const jobId = params?.id ?? "";
   const { showToast } = useToast();
+  const { getWardName } = useWards();
 
   const { data, error, isLoading, mutate } = useSWR(
     "contractor.jobs",
@@ -129,7 +126,7 @@ export default function ContractorJobDetailPage() {
 
       <PageHeader
         title={job.title}
-        description={`${formatComplaintId(job.complaint_id)} · ${wardLabel(job.ward_id)}`}
+        description={`${formatComplaintId(job.complaint_id)} · ${getWardName(job.ward_id)}`}
         badge={<StatusChip status={job.status} />}
       />
 

@@ -18,6 +18,8 @@ const envSchema = z.object({
   OFFICIAL_EMAIL_DOMAINS: z
     .string()
     .default('.gov.in,.nic.in,.ac.in,.edu.in'),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
