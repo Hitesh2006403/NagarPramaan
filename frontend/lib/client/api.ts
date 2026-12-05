@@ -9,11 +9,14 @@ import {
   type AssignContractorInput,
   type AssignContractorResponse,
   AssignContractorResponseSchema,
+  type CitizenNotification,
+  CitizenNotificationSchema,
   type CitizenResponsePayload,
   type CitizenResponseResult,
   CitizenResponseResultSchema,
   type ComplaintItem,
   ComplaintItemSchema,
+  ComplaintStatusSchema,
   type CreateComplaintResponse,
   CreateComplaintResponseSchema,
   type DashboardData,
@@ -36,6 +39,11 @@ import {
   GetRatingsResponseSchema,
   type KannadaVoiceParseResponse,
   KannadaVoiceParseResponseSchema,
+  type NearbyComplaintDetail,
+  NearbyComplaintDetailSchema,
+  type NearbyVerificationSummary,
+  NearbyVerificationSummarySchema,
+  type NearbyVerifyPayload,
   type OfficerClassificationCorrectionInput,
   type OfficerDecisionPayload,
   type OfficerDecisionResult,
@@ -671,5 +679,78 @@ export async function parseKannadaVoiceComplaint(input: {
     },
     KannadaVoiceParseResponseSchema,
     "POST /api/complaints/voice-parse",
+  );
+}
+
+export async function getCitizenNotifications(): Promise<{
+  notifications: CitizenNotification[];
+  unread_count: number;
+}> {
+  return fetchJson(
+    "/api/notifications",
+    { method: "GET" },
+    z.object({
+      notifications: z.array(CitizenNotificationSchema),
+      unread_count: z.number(),
+    }),
+    "GET /api/notifications",
+  );
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  await fetchJson(
+    `/api/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: "PATCH" },
+    z.object({
+      notification: z.object({
+        id: z.string(),
+        is_read: z.boolean(),
+      }),
+    }),
+    "PATCH /api/notifications/:id/read",
+  );
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await fetchJson(
+    "/api/notifications/read-all",
+    { method: "POST" },
+    z.object({ ok: z.boolean() }),
+    "POST /api/notifications/read-all",
+  );
+}
+
+export async function getNearbyComplaintDetail(
+  complaintId: string,
+): Promise<NearbyComplaintDetail> {
+  return fetchJson(
+    `/api/complaints/nearby/${encodeURIComponent(complaintId)}`,
+    { method: "GET" },
+    NearbyComplaintDetailSchema,
+    "GET /api/complaints/nearby/:id",
+  );
+}
+
+export async function submitNearbyVerification(
+  payload: NearbyVerifyPayload,
+): Promise<{
+  id: string;
+  status: string;
+  nearby_verification?: NearbyVerificationSummary;
+}> {
+  const { complaint_id, ...body } = payload;
+  return fetchJson(
+    `/api/complaints/${encodeURIComponent(complaint_id)}/nearby-verify`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+    z.object({
+      id: z.string(),
+      status: ComplaintStatusSchema,
+      nearby_verification: NearbyVerificationSummarySchema.optional(),
+    }),
+    "POST /api/complaints/:id/nearby-verify",
   );
 }

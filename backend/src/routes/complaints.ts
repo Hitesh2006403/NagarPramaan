@@ -22,6 +22,7 @@ import {
 } from '../lib/forensics/storeAuthenticity';
 import { classifyComplaintIssue } from '../lib/gemini/classifyIssue';
 import { parseKannadaVoiceComplaint } from '../lib/gemini/parseKannadaVoice';
+import { updateCitizenLastLocation } from '../lib/notifications/nearbyVerification';
 import { resolveDepartmentFromCategory } from '../lib/routing/departmentMapper';
 import { resolveWardFromLocation } from '../lib/routing/wardResolver';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
@@ -286,6 +287,8 @@ complaintsRouter.post(
       if (!transition.ok) {
         throw new Error(`Audit transition failed: ${transition.error}`);
       }
+
+      await updateCitizenLastLocation(user.id, submittedLat, submittedLng).catch(() => {});
 
       return res.status(201).json({
         id: complaint.id,

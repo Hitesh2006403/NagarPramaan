@@ -89,7 +89,7 @@ export async function recalculateWardRating(wardId: string): Promise<WardRating>
             .order('created_at', { ascending: false }),
           admin
             .from('citizen_responses')
-            .select('complaint_id, response, quality_rating, created_at')
+            .select('complaint_id, citizen_id, response, quality_rating, verification_source, created_at')
             .in('complaint_id', cIds)
             .order('created_at', { ascending: false }),
           admin
@@ -116,13 +116,18 @@ export async function recalculateWardRating(wardId: string): Promise<WardRating>
     }
   }
 
-  const latestRespByComplaint = new Map<
+  const respsByComplaint = new Map<
     string,
-    { response: string; quality_rating: number | null; created_at: string }
+    Array<{ citizen_id: string; response: string; quality_rating: number | null; created_at: string }>
   >();
+  const seenCitizenPerComp = new Set<string>();
   for (const r of respRes.data ?? []) {
-    if (!latestRespByComplaint.has(r.complaint_id)) {
-      latestRespByComplaint.set(r.complaint_id, r);
+    const key = `${r.complaint_id}:${r.citizen_id}`;
+    if (!seenCitizenPerComp.has(key)) {
+      seenCitizenPerComp.add(key);
+      const arr = respsByComplaint.get(r.complaint_id) ?? [];
+      arr.push(r);
+      respsByComplaint.set(r.complaint_id, arr);
     }
   }
 
@@ -178,10 +183,12 @@ export async function recalculateWardRating(wardId: string): Promise<WardRating>
       overdueComplaints += 1;
     }
 
-    const resp = latestRespByComplaint.get(c.id);
-    if (resp) {
-      ratingsCount += 1;
-      satisfactionSum += scoreCitizenResponse(resp.response, resp.quality_rating ?? null);
+    const cResps = respsByComplaint.get(c.id) ?? [];
+    if (cResps.length > 0) {
+      for (const resp of cResps) {
+        ratingsCount += 1;
+        satisfactionSum += scoreCitizenResponse(resp.response, resp.quality_rating ?? null);
+      }
     } else if (c.status === 'AWAITING_CITIZEN' || (hasAfter && !isVerified)) {
       // Track unanswered cases separately without penalizing satisfaction
       unansweredComplaints += 1;
@@ -353,7 +360,7 @@ export async function recalculateContractorRating(
             .order('created_at', { ascending: false }),
           admin
             .from('citizen_responses')
-            .select('complaint_id, response, quality_rating, created_at')
+            .select('complaint_id, citizen_id, response, quality_rating, verification_source, created_at')
             .in('complaint_id', cIds)
             .order('created_at', { ascending: false }),
           admin
@@ -381,13 +388,18 @@ export async function recalculateContractorRating(
     }
   }
 
-  const latestRespByComplaint = new Map<
+  const respsByComplaint = new Map<
     string,
-    { response: string; quality_rating: number | null; created_at: string }
+    Array<{ citizen_id: string; response: string; quality_rating: number | null; created_at: string }>
   >();
+  const seenCitizenPerComp = new Set<string>();
   for (const r of respRes.data ?? []) {
-    if (!latestRespByComplaint.has(r.complaint_id)) {
-      latestRespByComplaint.set(r.complaint_id, r);
+    const key = `${r.complaint_id}:${r.citizen_id}`;
+    if (!seenCitizenPerComp.has(key)) {
+      seenCitizenPerComp.add(key);
+      const arr = respsByComplaint.get(r.complaint_id) ?? [];
+      arr.push(r);
+      respsByComplaint.set(r.complaint_id, arr);
     }
   }
 
@@ -452,10 +464,12 @@ export async function recalculateContractorRating(
       overdueComplaints += 1;
     }
 
-    const resp = latestRespByComplaint.get(c.id);
-    if (resp) {
-      ratingsCount += 1;
-      satisfactionSum += scoreCitizenResponse(resp.response, resp.quality_rating ?? null);
+    const cResps = respsByComplaint.get(c.id) ?? [];
+    if (cResps.length > 0) {
+      for (const resp of cResps) {
+        ratingsCount += 1;
+        satisfactionSum += scoreCitizenResponse(resp.response, resp.quality_rating ?? null);
+      }
     } else if (c.status === 'AWAITING_CITIZEN' || (hasAfter && !isVerified)) {
       unansweredComplaints += 1;
     }

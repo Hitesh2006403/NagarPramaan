@@ -12,6 +12,7 @@ import {
   saveEvidenceAuthenticity,
 } from '../lib/forensics/storeAuthenticity';
 import { compareEvidenceImages } from '../lib/gemini/compareImages';
+import { notifyNearbyCitizensOfRepair } from '../lib/notifications/nearbyVerification';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -268,6 +269,12 @@ aiRouter.post(
           transition.statusCode === 404 ? 404 : transition.statusCode === 409 ? 409 : 500,
           transition.error,
         );
+      }
+
+      if (transition.status === 'AWAITING_CITIZEN') {
+        await notifyNearbyCitizensOfRepair(complaint_id).catch((err) => {
+          console.warn('[ai/compare] Nearby citizen notification failed:', err);
+        });
       }
 
       const signed = await signEvidencePaths(supabase, [

@@ -115,11 +115,17 @@ export default function OfficerDashboardPage() {
   const readyReviewCount = complaints.filter(
     (c) => c.status === "OFFICER_REVIEW" || c.status === "DISPUTE_REVIEW",
   ).length;
+  const hasNearbyDispute = (c: { nearby_verification?: { not_fixed_count: number; partially_fixed_count: number } }) =>
+    ((c.nearby_verification?.not_fixed_count ?? 0) +
+      (c.nearby_verification?.partially_fixed_count ?? 0)) >
+    0;
+
   const disputesCount = complaints.filter(
     (c) =>
       c.status === "DISPUTE_REVIEW" ||
       c.status === "CITIZEN_REJECTS" ||
-      c.status === "FURTHER_REPAIR_REQUIRED",
+      c.status === "FURTHER_REPAIR_REQUIRED" ||
+      hasNearbyDispute(c),
   ).length;
   const overdueCount = complaints.filter((c) => Boolean(c.is_overdue)).length;
   const manualCount = complaints.filter(
@@ -142,7 +148,8 @@ export default function OfficerDashboardPage() {
       return (
         c.status === "DISPUTE_REVIEW" ||
         c.status === "CITIZEN_REJECTS" ||
-        c.status === "FURTHER_REPAIR_REQUIRED"
+        c.status === "FURTHER_REPAIR_REQUIRED" ||
+        hasNearbyDispute(c)
       );
     if (filter === "OVERDUE") return Boolean(c.is_overdue);
     if (filter === "MANUAL")
@@ -507,6 +514,21 @@ export default function OfficerDashboardPage() {
 
                       <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <AuthenticityChip auth={latestAuth} />
+                        {item.nearby_verification ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                              hasNearbyDispute(item)
+                                ? "border-status-red-border bg-status-red-bg text-status-red-fg"
+                                : "border-status-green-border bg-status-green-bg text-status-green-fg",
+                            )}
+                          >
+                            Nearby: {item.nearby_verification.fixed_count} Fixed ·{" "}
+                            {item.nearby_verification.partially_fixed_count +
+                              item.nearby_verification.not_fixed_count}{" "}
+                            Disputed
+                          </span>
+                        ) : null}
                         {isFlagged ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-status-red-fg">
                             <ShieldAlert className="h-3 w-3" aria-hidden="true" />

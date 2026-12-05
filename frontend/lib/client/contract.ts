@@ -195,6 +195,49 @@ export const DepartmentHistoryItemSchema = z.object({
 });
 export type DepartmentHistoryItem = z.infer<typeof DepartmentHistoryItemSchema>;
 
+export const NearbyVerificationCommentSchema = z.object({
+  response: CitizenResponseInputSchema,
+  comment: z.string().nullable(),
+  quality_rating: z.number().nullable(),
+  distance_meters: z.number().nullable(),
+  created_at: z.string(),
+});
+export type NearbyVerificationComment = z.infer<
+  typeof NearbyVerificationCommentSchema
+>;
+
+export const NearbyVerificationSummarySchema = z.object({
+  fixed_count: z.number(),
+  partially_fixed_count: z.number(),
+  not_fixed_count: z.number(),
+  total_count: z.number(),
+  avg_quality_rating: z.number().nullable(),
+  recent_comments: z.array(NearbyVerificationCommentSchema),
+});
+export type NearbyVerificationSummary = z.infer<
+  typeof NearbyVerificationSummarySchema
+>;
+
+export const CitizenNotificationSchema = z.object({
+  id: z.string(),
+  complaint_id: z.string(),
+  notification_type: z.enum([
+    "NEARBY_REPAIR_READY",
+    "REPAIR_DISPUTED",
+    "REPAIR_VERIFIED",
+  ]),
+  repair_round: z.number(),
+  title: z.string(),
+  message: z.string(),
+  title_kn: z.string().nullable(),
+  message_kn: z.string().nullable(),
+  distance_meters: z.number().nullable(),
+  is_read: z.boolean(),
+  read_at: z.string().nullable(),
+  created_at: z.string(),
+});
+export type CitizenNotification = z.infer<typeof CitizenNotificationSchema>;
+
 export const ComplaintItemSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -219,6 +262,7 @@ export const ComplaintItemSchema = z.object({
   department_history: z.array(DepartmentHistoryItemSchema).optional(),
   latest_ai: AiAssessmentSchema.optional(),
   citizen_response: CitizenResponseStateSchema.optional(),
+  nearby_verification: NearbyVerificationSummarySchema.optional(),
   latest_decision: LatestDecisionSchema.optional(),
   geo_verification: GeoVerificationSummarySchema.optional(),
   timeline: z.array(TimelineEntrySchema),
@@ -260,9 +304,32 @@ export const NearbyComplaintItemSchema = z.object({
   next_vote_available_at: z.string().nullable(),
   distance_meters: z.number().nullable(),
   photo_url: z.string(),
+  before_photo_url: z.string().optional(),
+  after_photo_url: z.string().optional(),
+  can_nearby_verify: z.boolean().optional(),
+  my_nearby_response: CitizenResponseInputSchema.nullable().optional(),
+  nearby_verification: NearbyVerificationSummarySchema.optional(),
   created_at: z.string(),
 });
 export type NearbyComplaintItem = z.infer<typeof NearbyComplaintItemSchema>;
+
+export const NearbyComplaintDetailSchema = NearbyComplaintItemSchema.extend({
+  latest_ai: AiAssessmentSchema.optional(),
+  is_owner: z.boolean(),
+  eligible_to_verify: z.boolean(),
+  already_verified_this_round: z.boolean(),
+});
+export type NearbyComplaintDetail = z.infer<typeof NearbyComplaintDetailSchema>;
+
+export const NearbyVerifyPayloadSchema = z.object({
+  complaint_id: z.string(),
+  response: CitizenResponseInputSchema,
+  comment: z.string().optional(),
+  quality_rating: z.coerce.number().int().min(1).max(5).optional(),
+  latitude: z.number().optional(),
+  longitude: z.number().optional(),
+});
+export type NearbyVerifyPayload = z.infer<typeof NearbyVerifyPayloadSchema>;
 
 export const WardRatingSchema = z.object({
   ward_id: z.string(),

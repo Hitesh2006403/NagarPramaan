@@ -481,6 +481,43 @@ export default function CitizenComplaintDetailPage() {
             </Card>
           ) : null}
 
+          {data.nearby_verification ? (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">
+                  {t("nearbyConsensusLabel")} ({data.nearby_verification.total_count})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                <div className="grid grid-cols-3 gap-2 text-center font-semibold">
+                  <div className="rounded-lg bg-status-green-bg px-2 py-1 text-status-green-fg">
+                    {t("fixedBtn")}: {data.nearby_verification.fixed_count}
+                  </div>
+                  <div className="rounded-lg bg-status-amber-bg px-2 py-1 text-status-amber-fg">
+                    {t("partialBtn")}: {data.nearby_verification.partially_fixed_count}
+                  </div>
+                  <div className="rounded-lg bg-status-red-bg px-2 py-1 text-status-red-fg">
+                    {t("notFixedBtn")}: {data.nearby_verification.not_fixed_count}
+                  </div>
+                </div>
+                {data.nearby_verification.recent_comments.slice(0, 3).map((rc, idx) => (
+                  <div
+                    key={`${rc.created_at}-${idx}`}
+                    className="rounded-lg border border-border bg-background/60 p-2"
+                  >
+                    <span className="font-semibold text-foreground">
+                      {rc.response.replaceAll("_", " ")}
+                      {typeof rc.distance_meters === "number" ? ` (${rc.distance_meters}m)` : ""}
+                    </span>
+                    {rc.comment ? (
+                      <p className="mt-0.5 text-foreground-secondary">{rc.comment}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ) : null}
+
           {data.latest_decision ? (
             <Card className="border-l-4 border-l-status-teal-accent">
               <CardHeader className="pb-2">

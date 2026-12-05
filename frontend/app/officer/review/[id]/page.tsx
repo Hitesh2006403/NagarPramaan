@@ -560,27 +560,72 @@ export default function OfficerReviewPage() {
           {/* Citizen response */}
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Citizen Response</CardTitle>
+              <CardTitle className="text-base">Citizen Response & Community Verification</CardTitle>
             </CardHeader>
-            <CardContent>
-              {citizenReply === "AWAITING_RESPONSE" ? (
-                <span className="inline-flex items-center rounded-full border border-status-amber-border bg-status-amber-bg px-3 py-1 text-xs font-semibold text-status-amber-fg">
-                  Awaiting citizen response
-                </span>
-              ) : (
-                <span
-                  className={cn(
-                    "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold",
-                    citizenReply === "FIXED"
-                      ? "border-status-teal-border bg-status-teal-bg text-status-teal-fg"
-                      : citizenReply === "PARTIALLY_FIXED"
-                        ? "border-status-amber-border bg-status-amber-bg text-status-amber-fg"
-                        : "border-status-red-border bg-status-red-bg text-status-red-fg",
-                  )}
-                >
-                  {citizenReply.replaceAll("_", " ")}
-                </span>
-              )}
+            <CardContent className="space-y-4">
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
+                  Original Complainant
+                </p>
+                {citizenReply === "AWAITING_RESPONSE" ? (
+                  <span className="inline-flex items-center rounded-full border border-status-amber-border bg-status-amber-bg px-3 py-1 text-xs font-semibold text-status-amber-fg">
+                    Awaiting citizen response
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold",
+                      citizenReply === "FIXED"
+                        ? "border-status-teal-border bg-status-teal-bg text-status-teal-fg"
+                        : citizenReply === "PARTIALLY_FIXED"
+                          ? "border-status-amber-border bg-status-amber-bg text-status-amber-fg"
+                          : "border-status-red-border bg-status-red-bg text-status-red-fg",
+                    )}
+                  >
+                    {citizenReply.replaceAll("_", " ")}
+                  </span>
+                )}
+              </div>
+
+              {data.nearby_verification ? (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
+                      Independent Nearby Citizens ({data.nearby_verification.total_count})
+                    </p>
+                    {data.nearby_verification.avg_quality_rating !== null ? (
+                      <span className="text-xs font-bold text-amber-700">
+                        {data.nearby_verification.avg_quality_rating} / 5 ★
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-semibold">
+                    <div className="rounded-lg bg-status-green-bg px-2 py-1 text-status-green-fg">
+                      Fixed: {data.nearby_verification.fixed_count}
+                    </div>
+                    <div className="rounded-lg bg-status-amber-bg px-2 py-1 text-status-amber-fg">
+                      Partial: {data.nearby_verification.partially_fixed_count}
+                    </div>
+                    <div className="rounded-lg bg-status-red-bg px-2 py-1 text-status-red-fg">
+                      Not fixed: {data.nearby_verification.not_fixed_count}
+                    </div>
+                  </div>
+                  {data.nearby_verification.recent_comments.slice(0, 4).map((rc, i) => (
+                    <div
+                      key={`${rc.created_at}-${i}`}
+                      className="rounded-lg border border-border bg-background/60 p-2 text-xs"
+                    >
+                      <span className="font-semibold text-foreground">
+                        {rc.response.replaceAll("_", " ")}
+                        {typeof rc.distance_meters === "number" ? ` (${rc.distance_meters}m)` : ""}
+                      </span>
+                      {rc.comment ? (
+                        <p className="mt-0.5 text-foreground-secondary">{rc.comment}</p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 

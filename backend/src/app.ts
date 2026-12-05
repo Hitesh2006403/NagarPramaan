@@ -14,6 +14,7 @@ import { contractorRouter } from './routes/contractor';
 import { dashboardRouter } from './routes/dashboard';
 import { evidenceRouter } from './routes/evidence';
 import { geoRouter } from './routes/geo';
+import { notificationsRouter } from './routes/notifications';
 import { officerRouter } from './routes/officer';
 import { ratingsRouter } from './routes/ratings';
 import { votesRouter } from './routes/votes';
@@ -59,6 +60,7 @@ export function createApp() {
   app.use('/api', authRouter);
   app.use('/api', adminRouter);
   app.use('/api', votesRouter);
+  app.use('/api', notificationsRouter);
   app.use('/api', complaintsRouter);
   app.use('/api', assignmentsRouter);
   app.use('/api', contractorRouter);

@@ -3,8 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  Bell,
   BellRing,
   Camera,
+  CheckCircle2,
   ChevronRight,
   Clock,
   Compass,
@@ -14,6 +16,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ThumbsUp,
+  Users,
 } from "lucide-react";
 import useSWR from "swr";
 import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
@@ -32,9 +35,12 @@ import { VoiceReadAloudButton } from "@/components/voice/VoiceReadAloudButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
+  getCitizenNotifications,
   getComplaints,
   getNearbyComplaints,
   getRatings,
+  markAllNotificationsRead,
+  markNotificationRead,
   voteOnComplaint,
 } from "@/lib/client/api";
 import type { ComplaintStatus } from "@/lib/client/contract";
@@ -85,12 +91,36 @@ export default function CitizenDashboardPage() {
     getComplaints,
   );
   const [nearbyWardId, setNearbyWardId] = React.useState<string>("");
+  const [userCoords, setUserCoords] = React.useState<{ lat: number; lng: number } | null>(null);
+
+  React.useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) =>
+        setUserCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        }),
+      () => {},
+      { enableHighAccuracy: false, timeout: 3000, maximumAge: 120_000 },
+    );
+  }, []);
+
   const {
     data: nearbyData,
     isLoading: nearbyLoading,
     mutate: mutateNearby,
-  } = useSWR(["complaints.nearby", nearbyWardId], ([, wid]) =>
-    getNearbyComplaints(wid ? { wardId: wid } : undefined),
+  } = useSWR(
+    ["complaints.nearby", nearbyWardId, userCoords?.lat ?? null, userCoords?.lng ?? null],
+    ([, wid, lat, lng]) =>
+      getNearbyComplaints({
+        ...(wid ? { wardId: wid } : {}),
+        ...(typeof lat === "number" && typeof lng === "number" ? { lat, lng } : {}),
+      }),
+  );
+  const { data: notifData, mutate: mutateNotifs } = useSWR(
+    "citizen.notifications",
+    getCitizenNotifications,
   );
   const { data: ratingsData, isLoading: ratingsLoading } = useSWR(
     "ratings.overview",
@@ -102,6 +132,8 @@ export default function CitizenDashboardPage() {
 
   const complaints = data?.complaints ?? [];
   const nearbyComplaints = nearbyData?.complaints ?? [];
+  const notifications = notifData?.notifications ?? [];
+  const unreadNotifs = notifData?.unread_count ?? 0;
   const wardRatings = (ratingsData?.ward_ratings ?? []).filter(
     (w) => w.total_complaints > 0,
   );
@@ -177,6 +209,101 @@ export default function CitizenDashboardPage() {
       </section>
 
       <ProfileBannerCard />
+
+      {/* Nearby Citizen Repair Verification Alerts */}
+      {notifications.length > 0 ? (
+        <section
+          data-testid="nearby-alerts-section"
+          className="rounded-2xl border border-status-amber-border bg-status-amber-bg/25 p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-status-amber-bg text-status-amber-fg">
+                <Bell className="h-4.5 w-4.5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-heading text-sm font-bold text-foreground sm:text-base">
+                  {t("nearbyAlertsTitle")}
+                  {unreadNotifs > 0 ? (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-white">
+                      {unreadNotifs}
+                    </span>
+                  ) : null}
+                </h2>
+                <p className="text-xs text-foreground-secondary">
+                  {t("nearbyAlertsDesc")}
+                </p>
+              </div>
+            </div>
+            {unreadNotifs > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void markAllNotificationsRead().then(() => mutateNotifs())}
+              >
+                {t("markAllRead")}
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {notifications.slice(0, 4).map((n) => (
+              <div
+                key={n.id}
+                className={cn(
+                  "flex flex-col justify-between gap-2.5 rounded-xl border bg-surface p-3.5 transition-colors",
+                  n.is_read ? "border-border opacity-85" : "border-primary/40 ring-1 ring-primary/15",
+                )}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-foreground">
+                      {lang === "kn" && n.title_kn ? n.title_kn : n.title}
+                    </span>
+                    {!n.is_read ? (
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                    ) : null}
+                  </div>
+                  <p className="text-xs leading-relaxed text-foreground-secondary">
+                    {lang === "kn" && n.message_kn ? n.message_kn : n.message}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-foreground-muted">
+                    {formatTimestamp(n.created_at)}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {!n.is_read ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void markNotificationRead(n.id).then(() => mutateNotifs())
+                        }
+                        className="cursor-pointer text-[11px] font-medium text-foreground-secondary hover:text-foreground"
+                      >
+                        Mark read
+                      </button>
+                    ) : null}
+                    <Link
+                      href={`/citizen/nearby/${n.complaint_id}`}
+                      onClick={() => {
+                        if (!n.is_read) {
+                          void markNotificationRead(n.id).then(() => mutateNotifs());
+                        }
+                      }}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-3 text-xs font-semibold text-white hover:bg-primary-hover"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("verifyRepairAction")}
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* 3 Icon-Backed KPI Metrics */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -545,6 +672,15 @@ export default function CitizenDashboardPage() {
                         <MapPin className="h-3 w-3 text-primary" aria-hidden="true" />
                         {issue.area_name ?? getWardName(issue.ward_id)}
                       </span>
+                      {issue.nearby_verification && issue.nearby_verification.total_count > 0 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground-secondary">
+                          <Users className="h-3 w-3 text-primary" aria-hidden="true" />
+                          {issue.nearby_verification.fixed_count} Fixed ·{" "}
+                          {issue.nearby_verification.partially_fixed_count +
+                            issue.nearby_verification.not_fixed_count}{" "}
+                          Disputed
+                        </span>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                       <div className="text-[11px] text-foreground-muted">
@@ -571,6 +707,24 @@ export default function CitizenDashboardPage() {
                           textKn={`ದೂರು ${issue.title}. ಇಲಾಖೆ: ${deptNameKn}. ಸ್ಥಿತಿ: ${statusKn}. ${priorityKn}, ಒಟ್ಟು ಬೆಂಬಲ: ${issue.vote_count}.`}
                           textEn={`Issue ${issue.title}. Department ${issue.department ?? "Review"}. Status ${issue.status}. Priority ${issue.priority} with ${issue.vote_count} votes.`}
                         />
+                        {issue.can_nearby_verify ? (
+                          <Link
+                            href={`/citizen/nearby/${issue.id}`}
+                            data-testid={`nearby-verify-link-${issue.id}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-status-amber-border bg-status-amber-bg px-2.5 text-xs font-semibold text-status-amber-fg hover:opacity-90"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t("verifyRepairAction")}
+                          </Link>
+                        ) : issue.my_nearby_response ? (
+                          <Link
+                            href={`/citizen/nearby/${issue.id}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-status-green-border bg-status-green-bg px-2.5 text-xs font-semibold text-status-green-fg"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t("verifiedAlreadyBadge")}
+                          </Link>
+                        ) : null}
                         <Button
                           type="button"
                           size="sm"

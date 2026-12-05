@@ -73,6 +73,7 @@ citizenResponseRouter.post(
           .select('id, created_at')
           .eq('complaint_id', complaint_id)
           .eq('citizen_id', user.id)
+          .eq('verification_source', 'OWNER')
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),

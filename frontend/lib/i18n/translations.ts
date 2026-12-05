@@ -212,6 +212,22 @@ export const TRANSLATIONS = {
     accountProfileDesc:
       "Your verified NagarPramaan identity, role permissions, and portal settings.",
     saveProfile: "Save changes",
+
+    // Nearby Citizen Verification
+    nearbyAlertsTitle: "Nearby Repair Verification Alerts",
+    nearbyAlertsDesc:
+      "Repairs completed near your location need independent confirmation or dispute from nearby residents.",
+    markAllRead: "Mark all read",
+    verifyRepairAction: "Verify Repair",
+    verifiedAlreadyBadge: "Nearby Verified",
+    nearbyConsensusLabel: "Community Verification",
+    independentVerifyTitle: "Independent Nearby Citizen Verification",
+    independentVerifyDesc:
+      "Inspect the original complaint, BEFORE photo, and AFTER repair evidence below. Your independent confirmation or dispute helps verify work quality beyond the original complainant.",
+    fixedBtn: "Fixed",
+    partialBtn: "Partially fixed",
+    notFixedBtn: "Not fixed",
+    submitVerification: "Submit independent verification",
   },
   kn: {
     // Brand & Global
@@ -416,6 +432,22 @@ export const TRANSLATIONS = {
     accountProfileDesc:
       "ನಿಮ್ಮ ಪರಿಶೀಲಿತ ನಗರಪ್ರಮಾಣ್ ಗುರುತು, ಪಾತ್ರ ಅನುಮತಿಗಳು ಮತ್ತು ಪೋರ್ಟಲ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳು.",
     saveProfile: "ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಿ",
+
+    // Nearby Citizen Verification
+    nearbyAlertsTitle: "ಹತ್ತಿರದ ದುರಸ್ತಿ ಪರಿಶೀಲನಾ ಸೂಚನೆಗಳು",
+    nearbyAlertsDesc:
+      "ನಿಮ್ಮ ಹತ್ತಿರ ಪೂರ್ಣಗೊಂಡ ದುರಸ್ತಿಗಳಿಗೆ ಸ್ಥಳೀಯ ನಾಗರಿಕರಿಂದ ಸ್ವತಂತ್ರ ದೃಢೀಕರಣ ಅಥವಾ ಆಕ್ಷೇಪಣೆ ಅಗತ್ಯವಿದೆ.",
+    markAllRead: "ಎಲ್ಲವನ್ನು ಓದಿದಂತೆ ಗುರುತಿಸಿ",
+    verifyRepairAction: "ದುರಸ್ತಿ ಪರಿಶೀಲಿಸಿ",
+    verifiedAlreadyBadge: "ಪರಿಶೀಲಿಸಲಾಗಿದೆ",
+    nearbyConsensusLabel: "ಸಮುದಾಯ ಪರಿಶೀಲನೆ",
+    independentVerifyTitle: "ಸ್ವತಂತ್ರ ಹತ್ತಿರದ ನಾಗರಿಕ ಪರಿಶೀಲನೆ",
+    independentVerifyDesc:
+      "ಮೂಲ ದೂರು, ಮೊದಲು (BEFORE) ಮತ್ತು ನಂತರ (AFTER) ದುರಸ್ತಿ ಫೋಟೋಗಳನ್ನು ಪರಿಶೀಲಿಸಿ. ನಿಮ್ಮ ಸ್ವತಂತ್ರ ಪ್ರತಿಕ್ರಿಯೆ ದುರಸ್ತಿಯ ಗುಣಮಟ್ಟವನ್ನು ಖಚಿತಪಡಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
+    fixedBtn: "ಸರಿಯಾಗಿದೆ",
+    partialBtn: "ಭಾಗಶಃ ಸರಿಯಾಗಿದೆ",
+    notFixedBtn: "ಸರಿಯಾಗಿಲ್ಲ",
+    submitVerification: "ಸ್ವತಂತ್ರ ಪರಿಶೀಲನೆ ಸಲ್ಲಿಸಿ",
   },
 } as const;
 

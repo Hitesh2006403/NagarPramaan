@@ -17,6 +17,10 @@ import {
   type StoredAuthenticityRow,
 } from '../forensics/storeAuthenticity';
 import {
+  summarizeNearbyResponses,
+  type NearbyResponseRow,
+} from '../notifications/nearbyVerification';
+import {
   TIMELINE_STEPS,
   type AiOutcome,
   type CitizenResponseState,
@@ -200,7 +204,12 @@ interface AiAssessmentRow {
 interface CitizenResponseRow {
   id: string;
   complaint_id: string;
+  citizen_id: string;
   response: 'FIXED' | 'PARTIALLY_FIXED' | 'NOT_FIXED';
+  comment: string | null;
+  quality_rating: number | null;
+  verification_source: string | null;
+  distance_meters: number | null;
   created_at: string;
 }
 
@@ -355,7 +364,9 @@ export async function buildComplaintItems(
       .order('created_at', { ascending: false }),
     supabase
       .from('citizen_responses')
-      .select('id, complaint_id, response, created_at')
+      .select(
+        'id, complaint_id, citizen_id, response, comment, quality_rating, verification_source, distance_meters, created_at',
+      )
       .in('complaint_id', ids)
       .order('created_at', { ascending: false }),
     supabase
@@ -515,19 +526,30 @@ export async function buildComplaintItems(
       };
     }
 
-    // citizen_response: newest response created after newest AFTER photo
+    // citizen_response: newest OWNER response created after newest AFTER photo
+    // nearby_verification: aggregated NEARBY_CITIZEN responses created after newest AFTER photo
     let citizen_response: CitizenResponseState | undefined;
     let currentRoundCitizenAt: string | undefined;
+    let nearby_verification;
     if (newestAfter) {
       const afterMs = Date.parse(newestAfter.created_at);
       const cResponses = citizenByComplaint.get(c.id) ?? [];
-      const currentResp = cResponses.find((r) => Date.parse(r.created_at) >= afterMs);
-      if (currentResp) {
-        citizen_response = currentResp.response;
-        currentRoundCitizenAt = currentResp.created_at;
+      const currentOwnerResp = cResponses.find(
+        (r) =>
+          (!r.verification_source || r.verification_source === 'OWNER') &&
+          Date.parse(r.created_at) >= afterMs,
+      );
+      if (currentOwnerResp) {
+        citizen_response = currentOwnerResp.response;
+        currentRoundCitizenAt = currentOwnerResp.created_at;
       } else {
         citizen_response = 'AWAITING_RESPONSE';
       }
+
+      nearby_verification = summarizeNearbyResponses(
+        cResponses as NearbyResponseRow[],
+        afterMs,
+      );
     }
 
     const latestDecRow = latestDecisionByComplaint.get(c.id);
@@ -611,6 +633,7 @@ export async function buildComplaintItems(
       ...(deptHistory ? { department_history: deptHistory } : {}),
       ...(latest_ai ? { latest_ai } : {}),
       ...(citizen_response ? { citizen_response } : {}),
+      ...(nearby_verification ? { nearby_verification } : {}),
       ...(latest_decision ? { latest_decision } : {}),
       ...(geo_verification ? { geo_verification } : {}),
       timeline,
