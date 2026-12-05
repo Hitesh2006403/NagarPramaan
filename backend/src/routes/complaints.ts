@@ -7,6 +7,12 @@ import {
   buildComplaintItems,
   type ComplaintRow,
 } from '../lib/complaints/buildComplaintItems';
+import { analyzeEvidenceAuthenticity } from '../lib/forensics/analyzeEvidence';
+import { computePerceptualHash } from '../lib/forensics/perceptualHash';
+import {
+  findDuplicateImageMatches,
+  saveEvidenceAuthenticity,
+} from '../lib/forensics/storeAuthenticity';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -47,6 +53,36 @@ complaintsRouter.post(
     let uploadedStoragePath: string | null = null;
 
     try {
+      const serverTimestampIso = new Date().toISOString();
+      const capturedAtIso = input.captured_at ?? serverTimestampIso;
+      const submittedLat = input.latitude ?? null;
+      const submittedLng = input.longitude ?? null;
+      const submittedAccuracy = input.gps_accuracy ?? null;
+
+      const perceptualHash = await computePerceptualHash(image.buffer);
+      const dupMatches = await findDuplicateImageMatches({
+        sha256Hash: image.sha256,
+        perceptualHash,
+      });
+
+      const forensicsResult = await analyzeEvidenceAuthenticity({
+        buffer: image.buffer,
+        mimeType: image.mimeType,
+        evidenceType: 'REPORT',
+        category: input.category,
+        sha256Hash: image.sha256,
+        perceptualHash,
+        submittedLat,
+        submittedLng,
+        submittedAccuracy,
+        capturedAtIso,
+        serverTimestampIso,
+        captureSource: input.capture_source ?? null,
+        duplicateSha256Match: dupMatches.sha256Match,
+        duplicatePerceptualMatchDistance: dupMatches.perceptualMatchDistance,
+        runAiAnalyzer: false,
+      });
+
       // 1. Insert complaint through caller's RLS session
       const { data: complaint, error: insertErr } = await supabase
         .from('complaints')
@@ -56,8 +92,8 @@ complaintsRouter.post(
           description: input.description,
           category: input.category,
           ward_id: input.ward_id,
-          latitude: input.latitude ?? null,
-          longitude: input.longitude ?? null,
+          latitude: submittedLat,
+          longitude: submittedLng,
           status: 'SUBMITTED',
         })
         .select('id, status')
@@ -85,23 +121,34 @@ complaintsRouter.post(
       uploadedStoragePath = storagePath;
 
       // 3. Insert REPORT evidence row & consent record
-      const nowIso = new Date().toISOString();
-      const { error: evErr } = await supabase.from('evidence').insert({
-        complaint_id: complaint.id,
-        uploaded_by: user.id,
-        evidence_type: 'REPORT',
-        image_path: storagePath,
-        image_hash: image.sha256,
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
-        gps_accuracy: null,
-        captured_at: nowIso,
-        idempotency_key: crypto.randomUUID(),
-      });
+      const { data: insertedEv, error: evErr } = await supabase
+        .from('evidence')
+        .insert({
+          complaint_id: complaint.id,
+          uploaded_by: user.id,
+          evidence_type: 'REPORT',
+          image_path: storagePath,
+          image_hash: image.sha256,
+          latitude: submittedLat,
+          longitude: submittedLng,
+          gps_accuracy: submittedAccuracy,
+          captured_at: capturedAtIso,
+          idempotency_key: crypto.randomUUID(),
+        })
+        .select('id')
+        .single();
 
-      if (evErr) {
-        throw new Error(`Evidence insert failed: ${evErr.message}`);
+      if (evErr || !insertedEv) {
+        throw new Error(`Evidence insert failed: ${evErr?.message}`);
       }
+
+      await saveEvidenceAuthenticity({
+        complaintId: complaint.id,
+        evidenceId: insertedEv.id,
+        evidenceType: 'REPORT',
+        authenticity: forensicsResult.authenticity,
+        exifSummary: forensicsResult.exifSummary,
+      });
 
       const { error: consentErr } = await supabase.from('consent_records').insert({
         user_id: user.id,
@@ -123,6 +170,11 @@ complaintsRouter.post(
           category: input.category,
           ward_id: input.ward_id,
           image_hash: image.sha256,
+          perceptual_hash: perceptualHash,
+          server_timestamp: serverTimestampIso,
+          verification_status: forensicsResult.authenticity.verification_status,
+          authenticity_flags: forensicsResult.authenticity.flags,
+          has_gps: forensicsResult.authenticity.has_gps,
           consent_version: input.consent_version,
         },
       });
@@ -134,6 +186,7 @@ complaintsRouter.post(
       return res.status(201).json({
         id: complaint.id,
         status: 'SUBMITTED' as const,
+        authenticity: forensicsResult.authenticity,
       });
     } catch (err) {
       console.error('[complaints/post] Rolling back half-created complaint:', err);

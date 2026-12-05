@@ -7,6 +7,7 @@ import { ArrowLeft, CheckCircle2, Clock, RefreshCw } from "lucide-react";
 import useSWR from "swr";
 import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
+import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
@@ -243,6 +244,25 @@ export default function CitizenComplaintDetailPage() {
                 />
               </div>
             </div>
+          ) : null}
+
+          {data.geo_verification?.report ? (
+            <AuthenticityBanner
+              authenticity={data.geo_verification.report}
+              label="Citizen Report Geo-Tag Check"
+            />
+          ) : null}
+          {data.geo_verification?.before ? (
+            <AuthenticityBanner
+              authenticity={data.geo_verification.before}
+              label="Contractor BEFORE Geo-Tag Check"
+            />
+          ) : null}
+          {data.geo_verification?.after ? (
+            <AuthenticityBanner
+              authenticity={data.geo_verification.after}
+              label="Contractor AFTER Geo-Tag Check"
+            />
           ) : null}
         </CardContent>
       </Card>

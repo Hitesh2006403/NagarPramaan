@@ -2,9 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AiAssessment,
   ComplaintItem,
+  EvidenceAuthenticity,
+  GeoVerificationSummary,
   LatestDecision,
   TimelineEntry,
 } from '../../../types/api';
+import {
+  formatGeoLabel,
+  haversineDistanceMeters,
+} from '../forensics/gpsForensics';
+import {
+  fetchAuthenticityForComplaints,
+  type StoredAuthenticityRow,
+} from '../forensics/storeAuthenticity';
 import {
   TIMELINE_STEPS,
   type AiOutcome,
@@ -30,6 +40,11 @@ interface EvidenceRow {
   complaint_id: string;
   evidence_type: 'REPORT' | 'BEFORE' | 'AFTER';
   image_path: string;
+  image_hash: string;
+  latitude: number | null;
+  longitude: number | null;
+  gps_accuracy: number | null;
+  captured_at: string;
   created_at: string;
 }
 
@@ -189,10 +204,12 @@ export async function buildComplaintItems(
 
   const ids = complaints.map((c) => c.id);
 
-  const [evRes, assignRes, aiRes, citRes, decRes, reopenRes] = await Promise.all([
+  const [evRes, assignRes, aiRes, citRes, decRes, reopenRes, authByEvId] = await Promise.all([
     supabase
       .from('evidence')
-      .select('id, complaint_id, evidence_type, image_path, created_at')
+      .select(
+        'id, complaint_id, evidence_type, image_path, image_hash, latitude, longitude, gps_accuracy, captured_at, created_at',
+      )
       .in('complaint_id', ids)
       .order('created_at', { ascending: false }),
     supabase
@@ -222,6 +239,7 @@ export async function buildComplaintItems(
       .select('id, complaint_id, created_at')
       .in('complaint_id', ids)
       .order('created_at', { ascending: false }),
+    fetchAuthenticityForComplaints(supabase, ids),
   ]);
 
   if (evRes.error) throw new Error(`evidence query failed: ${evRes.error.message}`);
@@ -393,6 +411,90 @@ export async function buildComplaintItems(
       roundDecision,
     );
 
+    const buildGeoItem = (
+      ev: EvidenceRow | undefined,
+      reportRef: EvidenceRow | undefined,
+    ): EvidenceAuthenticity | undefined => {
+      if (!ev) return undefined;
+      const stored: StoredAuthenticityRow | undefined = authByEvId.get(ev.id);
+      const hasGps = ev.latitude !== null && ev.longitude !== null;
+      const dist =
+        stored?.distance_from_report_m ??
+        (hasGps &&
+        reportRef &&
+        reportRef.id !== ev.id &&
+        reportRef.latitude !== null &&
+        reportRef.longitude !== null
+          ? haversineDistanceMeters(
+              reportRef.latitude,
+              reportRef.longitude,
+              ev.latitude!,
+              ev.longitude!,
+            )
+          : null);
+
+      const derivedStatus =
+        stored?.verification_status ??
+        (stored?.verdict === 'AUTHENTIC'
+          ? 'VERIFIED'
+          : stored?.verdict === 'SUSPICIOUS' || stored?.verdict === 'FAKE'
+            ? 'SUSPICIOUS'
+            : dist !== null && dist > 500
+              ? 'SUSPICIOUS'
+              : hasGps
+                ? 'VERIFIED'
+                : 'PENDING_REVIEW');
+
+      return {
+        verification_status: derivedStatus,
+        verdict: stored?.verdict ?? (derivedStatus === 'VERIFIED' ? 'AUTHENTIC' : derivedStatus === 'SUSPICIOUS' ? 'SUSPICIOUS' : 'UNVERIFIED'),
+        confidence: stored?.confidence ?? (derivedStatus === 'VERIFIED' ? 90 : 50),
+        is_fake: false,
+        flags: Array.isArray(stored?.flags)
+          ? stored.flags
+          : dist !== null && dist > 500
+            ? ['GPS_SITE_MISMATCH']
+            : hasGps
+              ? []
+              : ['MISSING_GPS'],
+        reasons: Array.isArray(stored?.reasons)
+          ? stored.reasons
+          : dist !== null && dist > 500
+            ? [`Captured location is ${dist} m away from complaint location.`]
+            : hasGps
+              ? ['Live GPS coordinates and server upload timestamp recorded.']
+              : ['GPS coordinates unavailable; pending human review.'],
+        summary:
+          stored?.summary ??
+          (derivedStatus === 'VERIFIED'
+            ? 'Live camera capture and GPS coordinates verified.'
+            : derivedStatus === 'SUSPICIOUS'
+              ? 'Location or metadata mismatch flagged for officer review.'
+              : 'GPS coordinates unavailable; pending human review.'),
+        has_gps: hasGps,
+        geo_label: formatGeoLabel(ev.latitude, ev.longitude),
+        gps_accuracy: ev.gps_accuracy,
+        distance_from_report_m: dist,
+        sha256_hash: stored?.sha256_hash ?? ev.image_hash,
+        perceptual_hash: stored?.perceptual_hash ?? null,
+        captured_at: ev.captured_at,
+        server_timestamp: stored?.server_timestamp ?? ev.created_at,
+        model: stored?.model ?? null,
+      };
+    };
+
+    const reportGeo = buildGeoItem(report, report);
+    const beforeGeo = buildGeoItem(newestBefore, report);
+    const afterGeo = buildGeoItem(newestAfter, report);
+    const geo_verification: GeoVerificationSummary | undefined =
+      reportGeo || beforeGeo || afterGeo
+        ? {
+            ...(reportGeo ? { report: reportGeo } : {}),
+            ...(beforeGeo ? { before: beforeGeo } : {}),
+            ...(afterGeo ? { after: afterGeo } : {}),
+          }
+        : undefined;
+
     return {
       id: c.id,
       title: c.title,
@@ -405,6 +507,7 @@ export async function buildComplaintItems(
       ...(latest_ai ? { latest_ai } : {}),
       ...(citizen_response ? { citizen_response } : {}),
       ...(latest_decision ? { latest_decision } : {}),
+      ...(geo_verification ? { geo_verification } : {}),
       timeline,
     };
   });

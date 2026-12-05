@@ -4,8 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import useSWR from "swr";
+import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { SimulatedBadge } from "@/components/shared/SimulatedBadge";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
@@ -103,6 +105,8 @@ export default function OfficerDashboardPage() {
         badge={<SimulatedBadge label="Simulated contractors" />}
       />
 
+      <ProfileBannerCard />
+
       {/* Simple filter tabs */}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter complaints">
         {(
@@ -179,6 +183,7 @@ export default function OfficerDashboardPage() {
                           {formatComplaintId(item.id)}
                         </span>
                         <StatusChip status={item.status} />
+                        <AuthenticityChip auth={item.geo_verification?.after ?? item.geo_verification?.report} />
                       </div>
                       <h2 className="mt-1 truncate font-heading text-sm font-semibold text-foreground sm:text-base">
                         {item.title}

@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import useSWR from "swr";
+import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
 import { CameraCapture } from "@/components/field/CameraCapture";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -19,6 +20,7 @@ import { StatusChip } from "@/components/shared/StatusChip";
 import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import type { EvidenceAuthenticity, UploadEvidenceResponse } from "@/lib/client/contract";
 import { getContractorJobs, runAiCompare } from "@/lib/client/api";
 import { formatComplaintId } from "@/lib/client/format";
 import { useWards } from "@/lib/client/use-wards";
@@ -40,6 +42,10 @@ export default function ContractorJobDetailPage() {
   const [aiPhase, setAiPhase] = React.useState<
     "idle" | "running" | "done" | "failed"
   >("idle");
+  const [lastUploadAuth, setLastUploadAuth] = React.useState<{
+    type: "BEFORE" | "AFTER";
+    authenticity: EvidenceAuthenticity;
+  } | null>(null);
 
   const job = data?.jobs.find((j) => j.id === jobId);
 
@@ -54,11 +60,24 @@ export default function ContractorJobDetailPage() {
     }
   };
 
-  const handleUploadSuccess = async (type: "BEFORE" | "AFTER") => {
+  const handleUploadSuccess = async (
+    type: "BEFORE" | "AFTER",
+    response?: UploadEvidenceResponse,
+  ) => {
     setCameraMode(null);
+    if (response?.authenticity) {
+      setLastUploadAuth({ type, authenticity: response.authenticity });
+    }
     showToast({
-      title: `${type} evidence uploaded`,
-      tone: "success",
+      title:
+        response?.authenticity?.verification_status === "SUSPICIOUS"
+          ? `${type} photo flagged as Suspicious`
+          : `${type} geo-tagged evidence uploaded`,
+      description: response?.warning,
+      tone:
+        response?.authenticity?.verification_status === "SUSPICIOUS"
+          ? "error"
+          : "success",
     });
     await mutate();
 
@@ -144,12 +163,19 @@ export default function ContractorJobDetailPage() {
         <CameraCapture
           complaintId={job.complaint_id}
           evidenceType={cameraMode}
+          wardName={getWardName(job.ward_id)}
           referencePhotoUrl={job.before_photo_url}
           onSuccess={handleUploadSuccess}
           onCancel={() => setCameraMode(null)}
         />
       ) : (
         <>
+          {lastUploadAuth ? (
+            <AuthenticityBanner
+              authenticity={lastUploadAuth.authenticity}
+              label={`${lastUploadAuth.type} Photo & GPS Check`}
+            />
+          ) : null}
           <Card>
             <CardContent className="space-y-3 p-4 sm:p-5">
               <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">

@@ -69,6 +69,50 @@ export const EVIDENCE_TYPES = ["REPORT", "BEFORE", "AFTER"] as const;
 export const EvidenceTypeSchema = z.enum(EVIDENCE_TYPES);
 export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
 
+export const AUTHENTICITY_VERDICTS = [
+  "AUTHENTIC",
+  "SUSPICIOUS",
+  "FAKE",
+  "UNVERIFIED",
+] as const;
+export const AuthenticityVerdictSchema = z.enum(AUTHENTICITY_VERDICTS);
+export type AuthenticityVerdict = z.infer<typeof AuthenticityVerdictSchema>;
+
+export const VERIFICATION_STATUSES = [
+  "VERIFIED",
+  "SUSPICIOUS",
+  "PENDING_REVIEW",
+] as const;
+export const VerificationStatusSchema = z.enum(VERIFICATION_STATUSES);
+export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
+
+export const EvidenceAuthenticitySchema = z.object({
+  verification_status: VerificationStatusSchema.optional(),
+  verdict: AuthenticityVerdictSchema,
+  confidence: z.number(),
+  is_fake: z.boolean(),
+  flags: z.array(z.string()),
+  reasons: z.array(z.string()),
+  summary: z.string(),
+  has_gps: z.boolean(),
+  geo_label: z.string().nullable().optional(),
+  gps_accuracy: z.number().nullable().optional(),
+  distance_from_report_m: z.number().nullable().optional(),
+  sha256_hash: z.string().nullable().optional(),
+  perceptual_hash: z.string().nullable().optional(),
+  captured_at: z.string().optional(),
+  server_timestamp: z.string().optional(),
+  model: z.string().nullable().optional(),
+});
+export type EvidenceAuthenticity = z.infer<typeof EvidenceAuthenticitySchema>;
+
+export const GeoVerificationSummarySchema = z.object({
+  report: EvidenceAuthenticitySchema.optional(),
+  before: EvidenceAuthenticitySchema.optional(),
+  after: EvidenceAuthenticitySchema.optional(),
+});
+export type GeoVerificationSummary = z.infer<typeof GeoVerificationSummarySchema>;
+
 export const AiAssessmentSchema = z.object({
   id: z.string(),
   complaint_id: z.string(),
@@ -115,6 +159,7 @@ export const ComplaintItemSchema = z.object({
   latest_ai: AiAssessmentSchema.optional(),
   citizen_response: CitizenResponseStateSchema.optional(),
   latest_decision: LatestDecisionSchema.optional(),
+  geo_verification: GeoVerificationSummarySchema.optional(),
   timeline: z.array(TimelineEntrySchema),
 });
 export type ComplaintItem = z.infer<typeof ComplaintItemSchema>;
@@ -178,6 +223,7 @@ export type DashboardData = z.infer<typeof DashboardDataSchema>;
 export const CreateComplaintResponseSchema = z.object({
   id: z.string(),
   status: z.literal("SUBMITTED"),
+  authenticity: EvidenceAuthenticitySchema.optional(),
 });
 export type CreateComplaintResponse = z.infer<
   typeof CreateComplaintResponseSchema
@@ -221,6 +267,8 @@ export const UploadEvidenceResponseSchema = z.object({
   id: z.string(),
   image_hash: z.string(),
   status: ComplaintStatusSchema,
+  warning: z.string().optional(),
+  authenticity: EvidenceAuthenticitySchema.optional(),
 });
 export type UploadEvidenceResponse = z.infer<
   typeof UploadEvidenceResponseSchema

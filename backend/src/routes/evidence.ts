@@ -3,6 +3,12 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { ComplaintStatus } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
+import { analyzeEvidenceAuthenticity } from '../lib/forensics/analyzeEvidence';
+import { computePerceptualHash } from '../lib/forensics/perceptualHash';
+import {
+  findDuplicateImageMatches,
+  saveEvidenceAuthenticity,
+} from '../lib/forensics/storeAuthenticity';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -75,7 +81,7 @@ evidenceRouter.post(
       // 1. Check complaint visibility via caller's RLS session (404 if not visible)
       const { data: complaint, error: compErr } = await supabase
         .from('complaints')
-        .select('id, status')
+        .select('id, status, category, latitude, longitude')
         .eq('id', complaint_id)
         .maybeSingle();
 
@@ -160,23 +166,82 @@ evidenceRouter.post(
         return sendError(res, 409, msg);
       }
 
-      // 5. Check for duplicate image hash on this complaint
-      const { data: dupHashRows, error: dupErr } = await supabase
-        .from('evidence')
-        .select('id')
-        .eq('complaint_id', complaint_id)
-        .eq('image_hash', image.sha256)
-        .limit(1);
+      // 5. Check duplicate SHA-256 & perceptual hashes and prior BEFORE reference
+      const serverTimestampIso = new Date().toISOString();
+      const perceptualHash = await computePerceptualHash(image.buffer);
 
-      if (dupErr) {
-        console.error('[evidence/post] Duplicate hash check error:', dupErr.message);
+      const [sameCompDupRes, dupMatches, priorBeforeRes] = await Promise.all([
+        supabase
+          .from('evidence')
+          .select('id')
+          .eq('complaint_id', complaint_id)
+          .eq('image_hash', image.sha256)
+          .limit(1),
+        findDuplicateImageMatches({
+          sha256Hash: image.sha256,
+          perceptualHash,
+          excludeComplaintId: complaint_id,
+        }),
+        evidence_type === 'AFTER'
+          ? supabase
+              .from('evidence')
+              .select('latitude, longitude')
+              .eq('complaint_id', complaint_id)
+              .eq('evidence_type', 'BEFORE')
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+
+      if (sameCompDupRes.error) {
+        console.error('[evidence/post] Duplicate hash check error:', sameCompDupRes.error.message);
         return sendError(res, 500, 'Failed to verify image hash');
       }
 
-      const duplicateWarning =
-        dupHashRows && dupHashRows.length > 0
-          ? 'This image matches a photo already uploaded for this complaint.'
-          : undefined;
+      const duplicateSameComplaint = Boolean(
+        sameCompDupRes.data && sameCompDupRes.data.length > 0,
+      );
+
+      const forensicsResult = await analyzeEvidenceAuthenticity({
+        buffer: image.buffer,
+        mimeType: image.mimeType,
+        evidenceType: evidence_type,
+        category: complaint.category,
+        sha256Hash: image.sha256,
+        perceptualHash,
+        submittedLat: latitude,
+        submittedLng: longitude,
+        submittedAccuracy: gps_accuracy,
+        capturedAtIso: captured_at,
+        serverTimestampIso,
+        referenceReportLat:
+          typeof complaint.latitude === 'number' ? complaint.latitude : null,
+        referenceReportLng:
+          typeof complaint.longitude === 'number' ? complaint.longitude : null,
+        referenceBeforeLat:
+          typeof priorBeforeRes.data?.latitude === 'number'
+            ? priorBeforeRes.data.latitude
+            : null,
+        referenceBeforeLng:
+          typeof priorBeforeRes.data?.longitude === 'number'
+            ? priorBeforeRes.data.longitude
+            : null,
+        duplicateSha256Match: dupMatches.sha256Match,
+        duplicatePerceptualMatchDistance: dupMatches.perceptualMatchDistance,
+        runAiAnalyzer: false,
+      });
+
+      const warnings: string[] = [];
+      if (duplicateSameComplaint) {
+        warnings.push('This image matches a photo already uploaded for this complaint.');
+      }
+      if (forensicsResult.authenticity.verification_status === 'SUSPICIOUS') {
+        warnings.push(
+          `Verification Alert (Suspicious): ${forensicsResult.authenticity.summary}`,
+        );
+      }
+      const combinedWarning = warnings.length > 0 ? warnings.join(' ') : undefined;
 
       // 6. Upload photo through caller's session so Storage RLS applies
       const storagePath = `complaints/${complaint_id}/${evidence_type}/${crypto.randomUUID()}.${image.ext}`;
@@ -251,6 +316,14 @@ evidenceRouter.post(
         return sendError(res, 500, 'Failed to record evidence');
       }
 
+      await saveEvidenceAuthenticity({
+        complaintId: complaint_id,
+        evidenceId: insertedEv.id,
+        evidenceType: evidence_type,
+        authenticity: forensicsResult.authenticity,
+        exifSummary: forensicsResult.exifSummary,
+      });
+
       // 8. Transition status + record audit event via shared helper
       const transition =
         evidence_type === 'BEFORE'
@@ -267,6 +340,11 @@ evidenceRouter.post(
                 evidence_id: insertedEv.id,
                 evidence_type,
                 image_hash: insertedEv.image_hash,
+                perceptual_hash: perceptualHash,
+                server_timestamp: serverTimestampIso,
+                verification_status: forensicsResult.authenticity.verification_status,
+                authenticity_flags: forensicsResult.authenticity.flags,
+                distance_from_report_m: forensicsResult.distanceFromReportMeters,
               },
             })
           : await applyTransition({
@@ -280,6 +358,11 @@ evidenceRouter.post(
                 evidence_id: insertedEv.id,
                 evidence_type,
                 image_hash: insertedEv.image_hash,
+                perceptual_hash: perceptualHash,
+                server_timestamp: serverTimestampIso,
+                verification_status: forensicsResult.authenticity.verification_status,
+                authenticity_flags: forensicsResult.authenticity.flags,
+                distance_from_report_m: forensicsResult.distanceFromReportMeters,
               },
             });
 
@@ -297,7 +380,8 @@ evidenceRouter.post(
         id: insertedEv.id,
         image_hash: insertedEv.image_hash,
         status: transition.status,
-        ...(duplicateWarning ? { warning: duplicateWarning } : {}),
+        ...(combinedWarning ? { warning: combinedWarning } : {}),
+        authenticity: forensicsResult.authenticity,
       });
     } catch (err) {
       console.error('[evidence/post] Unexpected error:', err);

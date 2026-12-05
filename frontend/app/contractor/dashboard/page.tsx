@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronRight, RefreshCw } from "lucide-react";
 import useSWR from "swr";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,8 @@ export default function ContractorDashboardPage() {
         title="Assigned Jobs"
         description="Tap a job to capture live BEFORE and AFTER repair photos."
       />
+
+      <ProfileBannerCard />
 
       {isLoading ? (
         <div className="space-y-3">

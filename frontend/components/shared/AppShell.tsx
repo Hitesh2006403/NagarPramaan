@@ -11,6 +11,7 @@ import {
   PlusCircle,
   Shield,
   ShieldCheck,
+  User,
   WifiOff,
   Wrench,
 } from "lucide-react";
@@ -40,6 +41,8 @@ function NavIcon({ icon }: { icon: NavItem["icon"] }) {
       return <BarChart3 className="h-4 w-4" aria-hidden="true" />;
     case "shield":
       return <Shield className="h-4 w-4" aria-hidden="true" />;
+    case "user":
+      return <User className="h-4 w-4" aria-hidden="true" />;
   }
 }
 
@@ -51,7 +54,8 @@ export interface AppShellProps {
 export function AppShell({ children, expectedRole }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { role: sessionRole, signInAsMockRole, signOut } = useSession();
+  const { role: sessionRole, displayName, profile, signInAsMockRole, signOut } =
+    useSession();
   const [isOnline, setIsOnline] = React.useState(true);
 
   React.useEffect(() => {
@@ -94,6 +98,27 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
           </Link>
 
           <div className="flex items-center gap-2">
+            <Link
+              href="/profile"
+              className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              title={profile?.email ?? displayName ?? "Profile"}
+            >
+              {profile?.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={displayName ?? "Profile"}
+                  className="h-5 w-5 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-soft text-[10px] font-bold text-primary">
+                  {(displayName || profile?.email || "NP").slice(0, 2).toUpperCase()}
+                </span>
+              )}
+              <span className="max-w-[140px] truncate">
+                {displayName ?? profile?.email ?? "Profile"}
+              </span>
+            </Link>
+
             {USE_MOCKS_MASTER ? (
               <select
                 aria-label="Switch demo role"

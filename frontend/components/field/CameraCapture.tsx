@@ -13,30 +13,38 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import type { UploadEvidenceResponse } from "@/lib/client/contract";
 import { uploadEvidence } from "@/lib/client/api";
 import {
   type CameraErrorInfo,
   type CapturedFrame,
   captureVideoFrameToJpeg,
   classifyCameraError,
+  formatGeoCoordinates,
   type GpsFix,
+  type GpsTrackerStatus,
   openRearCameraStream,
-  requestGpsFix,
   stopMediaStream,
+  watchGpsTracker,
 } from "@/lib/client/camera";
 import { useOnlineStatus } from "@/lib/client/use-online";
 
 export interface CameraCaptureProps {
   complaintId: string;
   evidenceType: "BEFORE" | "AFTER";
+  wardName?: string;
   referencePhotoUrl?: string;
-  onSuccess: (evidenceType: "BEFORE" | "AFTER") => void;
+  onSuccess: (
+    evidenceType: "BEFORE" | "AFTER",
+    response?: UploadEvidenceResponse,
+  ) => void;
   onCancel: () => void;
 }
 
 export function CameraCapture({
   complaintId,
   evidenceType,
+  wardName,
   referencePhotoUrl,
   onSuccess,
   onCancel,
@@ -54,7 +62,7 @@ export function CameraCapture({
   );
 
   const [gpsFix, setGpsFix] = React.useState<GpsFix | null>(null);
-  const [gpsUnavailable, setGpsUnavailable] = React.useState(false);
+  const [gpsStatus, setGpsStatus] = React.useState<GpsTrackerStatus>("acquiring");
 
   const [captured, setCaptured] = React.useState<CapturedFrame | null>(null);
   const [uploading, setUploading] = React.useState(false);
@@ -81,19 +89,20 @@ export function CameraCapture({
 
   React.useEffect(() => {
     void startCamera();
-    const cancelGps = requestGpsFix(
+    const stopWatch = watchGpsTracker(
       (fix) => {
         setGpsFix(fix);
-        setGpsUnavailable(false);
       },
-      () => {
-        setGpsFix(null);
-        setGpsUnavailable(true);
+      (status) => {
+        setGpsStatus(status);
+        if (status === "unavailable") {
+          setGpsFix(null);
+        }
       },
     );
 
     return () => {
-      cancelGps();
+      stopWatch();
       stopMediaStream(streamRef.current);
       streamRef.current = null;
     };
@@ -111,7 +120,12 @@ export function CameraCapture({
     if (!videoRef.current) return;
     setUploadError(null);
     try {
-      const frame = await captureVideoFrameToJpeg(videoRef.current, 1600, 0.85);
+      const frame = await captureVideoFrameToJpeg(videoRef.current, 1600, 0.85, {
+        roleLabel: "Contractor",
+        captureLabel: evidenceType,
+        wardName: wardName ?? null,
+        gpsFix,
+      });
       // Stop tracks immediately once a capture is accepted
       stopMediaStream(streamRef.current);
       streamRef.current = null;
@@ -149,16 +163,17 @@ export function CameraCapture({
       formData.append("evidence_type", evidenceType);
       formData.append("captured_at", captured.capturedAt);
       formData.append("idempotency_key", captured.idempotencyKey);
-      if (gpsFix) {
-        formData.append("latitude", String(gpsFix.latitude));
-        formData.append("longitude", String(gpsFix.longitude));
-        formData.append("gps_accuracy", String(gpsFix.accuracy));
+      const activeFix = captured.gpsFix ?? gpsFix;
+      if (activeFix) {
+        formData.append("latitude", String(activeFix.latitude));
+        formData.append("longitude", String(activeFix.longitude));
+        formData.append("gps_accuracy", String(activeFix.accuracy));
       }
 
-      await uploadEvidence(formData);
+      const uploadRes = await uploadEvidence(formData);
       stopMediaStream(streamRef.current);
       streamRef.current = null;
-      onSuccess(evidenceType);
+      onSuccess(evidenceType, uploadRes);
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : "Upload failed. Try again.",
@@ -186,15 +201,18 @@ export function CameraCapture({
           </Button>
         </div>
 
-        {/* GPS & time chips */}
+        {/* Live GPS & time chips */}
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground-secondary">
-            <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+            <MapPin
+              className={`h-3.5 w-3.5 ${gpsFix ? "text-status-green-fg" : "text-primary"}`}
+              aria-hidden="true"
+            />
             {gpsFix
-              ? `GPS accuracy: ${gpsFix.accuracy} m`
-              : gpsUnavailable
-                ? "Location unavailable"
-                : "Locating GPS..."}
+              ? `GPS Locked: ${formatGeoCoordinates(gpsFix.latitude, gpsFix.longitude)} (±${gpsFix.accuracy} m)`
+              : gpsStatus === "unavailable"
+                ? "GPS unavailable — enable location for verified geo-tag"
+                : "Acquiring live GPS fix..."}
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground-secondary">
             <Clock className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />

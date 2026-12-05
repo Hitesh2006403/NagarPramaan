@@ -66,6 +66,23 @@ export const EVIDENCE_TYPES = ['REPORT', 'BEFORE', 'AFTER'] as const;
 export const EvidenceTypeSchema = z.enum(EVIDENCE_TYPES);
 export type EvidenceType = z.infer<typeof EvidenceTypeSchema>;
 
+export const AUTHENTICITY_VERDICTS = [
+  'AUTHENTIC',
+  'SUSPICIOUS',
+  'FAKE',
+  'UNVERIFIED',
+] as const;
+export const AuthenticityVerdictSchema = z.enum(AUTHENTICITY_VERDICTS);
+export type AuthenticityVerdict = z.infer<typeof AuthenticityVerdictSchema>;
+
+export const VERIFICATION_STATUSES = [
+  'VERIFIED',
+  'SUSPICIOUS',
+  'PENDING_REVIEW',
+] as const;
+export const VerificationStatusSchema = z.enum(VERIFICATION_STATUSES);
+export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
+
 /**
  * Agreed Phase 0A/0B complaint category enum.
  * Stored as uppercase in Postgres; frontend input may arrive in Title Case or uppercase.

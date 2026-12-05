@@ -335,6 +335,56 @@ authRouter.post('/auth/logout', requireAuth, async (req: Request, res: Response)
   }
 });
 
+const profileUpdateSchema = z.object({
+  full_name: z.string().trim().min(1, 'Full name cannot be empty').max(120),
+});
+
+/**
+ * PATCH /api/auth/profile
+ * Updates the authenticated user's editable profile fields (full_name).
+ * Enforces column privileges and guard_profile_updates() trigger via RLS session.
+ */
+authRouter.patch('/auth/profile', requireAuth, async (req: Request, res: Response) => {
+  const parsed = parseWithSchema(profileUpdateSchema, req.body);
+  if (!parsed.ok) {
+    return sendError(res, 400, parsed.message);
+  }
+
+  const { supabase, user } = req.auth!;
+  const provider =
+    typeof user.app_metadata?.provider === 'string'
+      ? user.app_metadata.provider
+      : null;
+
+  try {
+    const { data: updated, error } = await supabase
+      .from('profiles')
+      .update({ full_name: parsed.data.full_name })
+      .eq('id', user.id)
+      .select('id, email, full_name, avatar_url, role, ward_id, approved, created_at, updated_at')
+      .single();
+
+    if (error || !updated) {
+      console.error('[auth/profile] Update failed:', error?.message);
+      return sendError(res, 500, 'Failed to update profile');
+    }
+
+    const payload = AuthMeResponseSchema.parse({
+      user: {
+        id: user.id,
+        email: user.email ?? updated.email ?? null,
+        provider,
+      },
+      profile: updated,
+    });
+
+    return res.status(200).json(payload);
+  } catch (err) {
+    console.error('[auth/profile] Unexpected error:', err);
+    return sendError(res, 500, 'Failed to update profile');
+  }
+});
+
 /**
  * GET /api/wards
  * Returns the ward list readable by any authenticated user via RLS.

@@ -5,6 +5,7 @@ import { Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import useSWR from "swr";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,8 @@ export default function AdminPanelPage() {
         title="Admin Panel"
         description="Assign roles, approve contractors, and allocate ward officers."
       />
+
+      <ProfileBannerCard />
 
       <Card>
         <CardContent className="p-5">

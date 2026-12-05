@@ -19,11 +19,26 @@ export type SignUpResult =
   | { status: "signed_in"; role: Role }
   | { status: "confirm_email"; message: string };
 
+export interface UserProfile {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  avatar_url: string | null;
+  role: Role;
+  ward_id: string | null;
+  approved: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface SessionState {
   role: Role | null;
   displayName: string | null;
+  profile: UserProfile | null;
+  provider: string | null;
   isLoading: boolean;
   isSignedOut: boolean;
+  refreshProfile: () => Promise<void>;
   signInWithPassword: (
     email: string,
     password: string,
@@ -53,9 +68,35 @@ function isValidRole(value: unknown): value is Role {
  * Verifies the active Supabase session against the NagarPramaan backend (`/api/auth/me`)
  * and returns the database-verified role and display name.
  */
+async function parseAuthProfileResponse(response: Response): Promise<{
+  role: Role;
+  displayName: string | null;
+  profile: UserProfile;
+  provider: string | null;
+}> {
+  const data = (await response.json()) as {
+    user?: { email?: string | null; provider?: string | null };
+    profile?: UserProfile & { role?: unknown };
+  };
+
+  if (!data?.profile || !isValidRole(data.profile.role)) {
+    throw new Error("Invalid role returned by backend");
+  }
+
+  return {
+    role: data.profile.role,
+    displayName:
+      data.profile.full_name ?? data.profile.email ?? data.user?.email ?? null,
+    profile: data.profile,
+    provider: data.user?.provider ?? null,
+  };
+}
+
 export async function resolveRoleFromSupabaseSession(): Promise<{
   role: Role;
   displayName: string | null;
+  profile: UserProfile;
+  provider: string | null;
 }> {
   const supabase = getSupabaseBrowserClient();
   const { data: sessionData, error: sessionError } =
@@ -90,20 +131,7 @@ export async function resolveRoleFromSupabaseSession(): Promise<{
     throw new Error(message);
   }
 
-  const data = (await response.json()) as {
-    user?: { email?: string | null };
-    profile?: { role?: unknown; full_name?: string | null; email?: string | null };
-  };
-
-  if (!data?.profile || !isValidRole(data.profile.role)) {
-    throw new Error("Invalid role returned by backend");
-  }
-
-  return {
-    role: data.profile.role,
-    displayName:
-      data.profile.full_name ?? data.profile.email ?? data.user?.email ?? null,
-  };
+  return parseAuthProfileResponse(response);
 }
 
 /**
@@ -113,7 +141,12 @@ export async function resolveRoleFromSupabaseSession(): Promise<{
 export async function completeRoleOnboarding(
   intendedRole: PublicRole,
   fullName?: string,
-): Promise<{ role: Role; displayName: string | null }> {
+): Promise<{
+  role: Role;
+  displayName: string | null;
+  profile: UserProfile;
+  provider: string | null;
+}> {
   const supabase = getSupabaseBrowserClient();
   const { data: sessionData, error: sessionError } =
     await supabase.auth.getSession();
@@ -152,20 +185,7 @@ export async function completeRoleOnboarding(
     throw new Error(message);
   }
 
-  const data = (await response.json()) as {
-    user?: { email?: string | null };
-    profile?: { role?: unknown; full_name?: string | null; email?: string | null };
-  };
-
-  if (!data?.profile || !isValidRole(data.profile.role)) {
-    throw new Error("Invalid role returned by backend");
-  }
-
-  return {
-    role: data.profile.role,
-    displayName:
-      data.profile.full_name ?? data.profile.email ?? data.user?.email ?? null,
-  };
+  return parseAuthProfileResponse(response);
 }
 
 function readMockSession(): { role: Role | null; isSignedOut: boolean } {
@@ -189,6 +209,8 @@ function notifySessionChange() {
 export function useSession(): SessionState {
   const [role, setRole] = React.useState<Role | null>(null);
   const [displayName, setDisplayName] = React.useState<string | null>(null);
+  const [profile, setProfile] = React.useState<UserProfile | null>(null);
+  const [provider, setProvider] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
 
   const sync = React.useCallback(async () => {
@@ -196,6 +218,21 @@ export function useSession(): SessionState {
       const mock = readMockSession();
       setRole(mock.role);
       setDisplayName(mock.role ? `Demo ${ROLE_LABELS[mock.role]}` : null);
+      setProfile(
+        mock.role
+          ? {
+              id: `mock-${mock.role.toLowerCase()}`,
+              email: `${mock.role.toLowerCase()}@demo.local`,
+              full_name: `Demo ${ROLE_LABELS[mock.role]}`,
+              avatar_url: null,
+              role: mock.role,
+              ward_id: null,
+              approved: true,
+              created_at: new Date().toISOString(),
+            }
+          : null,
+      );
+      setProvider("mock");
       setIsLoading(false);
       return;
     }
@@ -204,9 +241,13 @@ export function useSession(): SessionState {
       const real = await resolveRoleFromSupabaseSession();
       setRole(real.role);
       setDisplayName(real.displayName);
+      setProfile(real.profile);
+      setProvider(real.provider);
     } catch {
       setRole(null);
       setDisplayName(null);
+      setProfile(null);
+      setProvider(null);
     } finally {
       setIsLoading(false);
     }
@@ -284,6 +325,8 @@ export function useSession(): SessionState {
         : await resolveRoleFromSupabaseSession();
       setRole(real.role);
       setDisplayName(real.displayName);
+      setProfile(real.profile);
+      setProvider(real.provider);
       notifySessionChange();
       return real.role;
     },
@@ -346,6 +389,8 @@ export function useSession(): SessionState {
       const real = await resolveRoleFromSupabaseSession();
       setRole(real.role);
       setDisplayName(real.displayName);
+      setProfile(real.profile);
+      setProvider(real.provider);
       notifySessionChange();
       return { status: "signed_in", role: real.role };
     },
@@ -388,13 +433,18 @@ export function useSession(): SessionState {
     notifySessionChange();
     setRole(null);
     setDisplayName(null);
+    setProfile(null);
+    setProvider(null);
   }, []);
 
   return {
     role,
     displayName,
+    profile,
+    provider,
     isLoading,
     isSignedOut: !isLoading && role === null,
+    refreshProfile: sync,
     signInWithPassword,
     signUpWithPassword,
     signInWithGoogle,

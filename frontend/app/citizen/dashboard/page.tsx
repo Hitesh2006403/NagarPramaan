@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { Plus, RefreshCw } from "lucide-react";
 import useSWR from "swr";
+import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,8 @@ export default function CitizenDashboardPage() {
           </Link>
         }
       />
+
+      <ProfileBannerCard />
 
       {/* 3 crisp summary stats */}
       <div className="grid grid-cols-3 gap-3">
@@ -133,7 +137,10 @@ export default function CitizenDashboardPage() {
                       <span className="font-mono text-xs font-medium text-foreground-muted">
                         {formatComplaintId(item.id)}
                       </span>
-                      <StatusChip status={item.status} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <AuthenticityChip auth={item.geo_verification?.after ?? item.geo_verification?.report} />
+                        <StatusChip status={item.status} />
+                      </div>
                     </div>
                     <h2 className="mt-1 truncate font-heading text-base font-semibold text-foreground">
                       {item.title}

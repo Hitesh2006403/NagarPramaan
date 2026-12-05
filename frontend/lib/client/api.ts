@@ -18,6 +18,10 @@ import {
   CreateComplaintResponseSchema,
   type DashboardData,
   DashboardDataSchema,
+  type EvidenceAuthenticity,
+  EvidenceAuthenticitySchema,
+  type GeoVerificationSummary,
+  GeoVerificationSummarySchema,
   type GetAssignmentsResponse,
   GetAssignmentsResponseSchema,
   type GetAuditResponse,
@@ -477,4 +481,50 @@ export async function createAdminWard(name: string): Promise<WardRecord> {
     "POST /api/admin/wards",
   );
   return res.ward;
+}
+
+export async function updateMyProfile(fullName: string): Promise<AdminUser> {
+  const res = await fetchJson(
+    "/api/auth/profile",
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ full_name: fullName }),
+    },
+    z.object({ profile: AdminUserSchema }),
+    "PATCH /api/auth/profile",
+  );
+  return res.profile;
+}
+
+export async function verifyComplaintPhotos(
+  complaintId: string,
+  evidenceType?: "REPORT" | "BEFORE" | "AFTER",
+): Promise<GeoVerificationSummary> {
+  const res = await fetchJson(
+    "/api/ai/verify-photo",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        complaint_id: complaintId,
+        ...(evidenceType ? { evidence_type: evidenceType } : {}),
+      }),
+    },
+    z.object({ geo_verification: GeoVerificationSummarySchema }),
+    "POST /api/ai/verify-photo",
+  );
+  return res.geo_verification;
+}
+
+export async function scanImageAuthenticity(
+  formData: FormData,
+): Promise<EvidenceAuthenticity> {
+  const res = await fetchJson(
+    "/api/ai/verify-photo",
+    { method: "POST", body: formData },
+    z.object({ authenticity: EvidenceAuthenticitySchema }),
+    "POST /api/ai/verify-photo (scan)",
+  );
+  return res.authenticity;
 }

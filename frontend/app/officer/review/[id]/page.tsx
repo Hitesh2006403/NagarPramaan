@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Maximize2, RefreshCw, X } from "lucide-react";
+import { ArrowLeft, Maximize2, RefreshCw, ShieldAlert, X } from "lucide-react";
 import useSWR from "swr";
 import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
+import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
@@ -18,6 +19,7 @@ import {
   reopenComplaint,
   runAiCompare,
   submitOfficerDecision,
+  verifyComplaintPhotos,
 } from "@/lib/client/api";
 import { type OfficerDecision } from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
@@ -71,6 +73,7 @@ export default function OfficerReviewPage() {
 
   const [aiRunning, setAiRunning] = React.useState(false);
   const [aiError, setAiError] = React.useState<string | null>(null);
+  const [scanningAuth, setScanningAuth] = React.useState(false);
 
   const [decision, setDecision] =
     React.useState<OfficerDecision>("VERIFIED_COMPLETE");
@@ -101,6 +104,24 @@ export default function OfficerReviewPage() {
       setAiError(err instanceof Error ? err.message : "AI check failed.");
     } finally {
       setAiRunning(false);
+    }
+  };
+
+  const handleScanAuthenticity = async () => {
+    if (!data) return;
+    setScanningAuth(true);
+    try {
+      await verifyComplaintPhotos(data.id);
+      showToast({ title: "Evidence verification refreshed", tone: "success" });
+      await mutate();
+    } catch (err) {
+      showToast({
+        title: "Verification scan failed",
+        description: err instanceof Error ? err.message : "Could not scan photos.",
+        tone: "error",
+      });
+    } finally {
+      setScanningAuth(false);
     }
   };
 
@@ -308,6 +329,42 @@ export default function OfficerReviewPage() {
                   </p>
                 </div>
               )}
+
+              <div className="space-y-3 border-t border-border pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+                    Photo & GPS Verification
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={scanningAuth || !isOnline}
+                    onClick={() => void handleScanAuthenticity()}
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    {scanningAuth ? "Verifying..." : "Re-verify Photos"}
+                  </Button>
+                </div>
+                {data.geo_verification?.report ? (
+                  <AuthenticityBanner
+                    authenticity={data.geo_verification.report}
+                    label="Citizen REPORT Photo"
+                  />
+                ) : null}
+                {data.geo_verification?.before ? (
+                  <AuthenticityBanner
+                    authenticity={data.geo_verification.before}
+                    label="Contractor BEFORE Photo"
+                  />
+                ) : null}
+                {data.geo_verification?.after ? (
+                  <AuthenticityBanner
+                    authenticity={data.geo_verification.after}
+                    label="Contractor AFTER Photo"
+                  />
+                ) : null}
+              </div>
             </CardContent>
           </Card>
         </div>
