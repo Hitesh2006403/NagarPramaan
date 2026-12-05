@@ -9,6 +9,7 @@ import {
   runDeterministicForensics,
   type ExifInspectionResult,
 } from './gpsForensics';
+import { reverseGeocodeArea } from './reverseGeocode';
 
 export interface AnalyzeEvidenceInput {
   buffer: Buffer;
@@ -37,6 +38,18 @@ export interface AnalyzeEvidenceOutput {
   authenticity: EvidenceAuthenticity;
   exifSummary: ExifInspectionResult;
   distanceFromReportMeters: number | null;
+  isCivicIssue: boolean;
+}
+
+/**
+ * Enables live Gemini visual checks automatically in non-test environments,
+ * or in tests when `x-enforce-ai-verification: true` is sent.
+ */
+export function shouldEnforceAiVerification(explicitHeader?: string | string[]): boolean {
+  const headerVal = Array.isArray(explicitHeader) ? explicitHeader[0] : explicitHeader;
+  if (headerVal === 'true') return true;
+  if (headerVal === 'false') return false;
+  return process.env.NODE_ENV !== 'test';
 }
 
 /**
@@ -71,6 +84,9 @@ export async function analyzeEvidenceAuthenticity(
   let aiFlags: string[] = [];
   let aiModel: string | null = null;
   let aiConfidence = 0;
+  let aiVerdict: AuthenticityVerdict | null = null;
+  let aiIsFake = false;
+  let aiIsCivicIssue = true;
 
   if (input.runAiAnalyzer) {
     try {
@@ -88,8 +104,11 @@ export async function analyzeEvidenceAuthenticity(
       aiModel = aiRes.model;
       aiConfidence = aiRes.confidence;
       aiFlags = aiRes.flags;
-      if (aiRes.suspicious || aiRes.flags.length > 0) {
-        aiNotes = [`Advisory AI module: ${aiRes.summary}`];
+      aiVerdict = aiRes.verdict;
+      aiIsFake = aiRes.isFake;
+      aiIsCivicIssue = aiRes.isCivicIssue;
+      if (aiIsFake || !aiIsCivicIssue || aiRes.suspicious || aiRes.flags.length > 0) {
+        aiNotes = [`AI visual check (${aiRes.verdict}): ${aiRes.summary}`];
       }
     } catch (err) {
       console.warn(
@@ -105,7 +124,10 @@ export async function analyzeEvidenceAuthenticity(
   let verificationStatus: VerificationStatus;
   let verdict: AuthenticityVerdict;
 
-  if (det.hasSuspiciousMismatch || aiFlags.length > 0) {
+  if (aiIsFake || aiVerdict === 'FAKE') {
+    verificationStatus = 'SUSPICIOUS';
+    verdict = 'FAKE';
+  } else if (det.hasSuspiciousMismatch || aiFlags.length > 0 || aiVerdict === 'SUSPICIOUS') {
     verificationStatus = 'SUSPICIOUS';
     verdict = 'SUSPICIOUS';
   } else if (det.hasPendingGps) {
@@ -117,29 +139,40 @@ export async function analyzeEvidenceAuthenticity(
   }
 
   const hasGps = input.submittedLat !== null && input.submittedLng !== null;
-  const geoLabel = formatGeoLabel(input.submittedLat, input.submittedLng);
+  const coordsLabel = formatGeoLabel(input.submittedLat, input.submittedLng);
+  const areaName = hasGps
+    ? await reverseGeocodeArea(input.submittedLat, input.submittedLng, { timeoutMs: 1500 })
+    : null;
+  const geoLabel =
+    areaName && coordsLabel ? `${areaName} · ${coordsLabel}` : coordsLabel;
 
   const summary =
-    verificationStatus === 'SUSPICIOUS'
-      ? combinedReasons[0] ?? 'Location mismatch, duplicate hash, or metadata anomaly flagged for officer review.'
-      : verificationStatus === 'PENDING_REVIEW'
-        ? combinedReasons[0] ?? 'Photo stored securely; GPS unavailable or coarse, pending human review.'
-        : 'Live camera capture, GPS coordinates, hashes, and server timestamp verified.';
+    verdict === 'FAKE'
+      ? combinedReasons[0] ?? 'AI visual forensics detected manipulated, recaptured, or spoofed photo evidence.'
+      : verificationStatus === 'SUSPICIOUS'
+        ? combinedReasons[0] ?? 'Location mismatch, duplicate hash, or metadata anomaly flagged for officer review.'
+        : verificationStatus === 'PENDING_REVIEW'
+          ? combinedReasons[0] ?? 'Photo stored securely; GPS unavailable or coarse, pending human review.'
+          : areaName
+            ? `Live camera capture in ${areaName}, GPS coordinates, hashes, and server timestamp verified.`
+            : 'Live camera capture, GPS coordinates, hashes, and server timestamp verified.';
 
   const confidence =
-    verificationStatus === 'VERIFIED'
-      ? Math.max(90, aiConfidence)
-      : verificationStatus === 'SUSPICIOUS'
-        ? Math.max(det.severityScore, aiConfidence, 65)
-        : 50;
+    verdict === 'FAKE'
+      ? Math.max(aiConfidence, 85)
+      : verificationStatus === 'VERIFIED'
+        ? Math.max(90, aiConfidence)
+        : verificationStatus === 'SUSPICIOUS'
+          ? Math.max(det.severityScore, aiConfidence, 65)
+          : 50;
 
   return {
     authenticity: {
       verification_status: verificationStatus,
       verdict,
       confidence: Math.min(100, Math.max(0, confidence)),
-      // Never auto-label an image as fake from missing GPS or location mismatch
-      is_fake: false,
+      // Only set true when AI visual forensics detects a spoof/manipulation, never solely from missing GPS or distance
+      is_fake: aiIsFake,
       flags: combinedFlags,
       reasons:
         combinedReasons.length > 0
@@ -147,6 +180,7 @@ export async function analyzeEvidenceAuthenticity(
           : [summary],
       summary,
       has_gps: hasGps,
+      area_name: areaName,
       geo_label: geoLabel,
       gps_accuracy: input.submittedAccuracy,
       distance_from_report_m: det.distanceFromReportMeters,
@@ -158,5 +192,6 @@ export async function analyzeEvidenceAuthenticity(
     },
     exifSummary: det.exifSummary,
     distanceFromReportMeters: det.distanceFromReportMeters,
+    isCivicIssue: aiIsCivicIssue,
   };
 }

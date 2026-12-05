@@ -12,6 +12,9 @@ export interface SuspiciousImageAnalysisInput {
 }
 
 export interface SuspiciousImageAnalysisOutput {
+  verdict: 'AUTHENTIC' | 'SUSPICIOUS' | 'FAKE';
+  isFake: boolean;
+  isCivicIssue: boolean;
   suspicious: boolean;
   confidence: number;
   summary: string;
@@ -21,22 +24,27 @@ export interface SuspiciousImageAnalysisOutput {
 
 /**
  * Pluggable interface for future AI suspicious-image analysis.
- * Kept strictly advisory and decoupled from primary deterministic upload verification
- * so missing GPS data or location mismatches never automatically label an image as fake.
+ * Keeps missing GPS or location mismatches separate from AI visual manipulation checks.
  */
 export interface SuspiciousImageAnalyzer {
   analyze(input: SuspiciousImageAnalysisInput): Promise<SuspiciousImageAnalysisOutput>;
 }
 
 /**
- * Gemini Vision implementation of SuspiciousImageAnalyzer (for explicit on-demand
- * or asynchronous future review pipelines).
+ * Gemini Vision implementation of SuspiciousImageAnalyzer.
  */
 export class GeminiSuspiciousImageAnalyzer implements SuspiciousImageAnalyzer {
   async analyze(input: SuspiciousImageAnalysisInput): Promise<SuspiciousImageAnalysisOutput> {
     const { result, model } = await detectFakeEvidenceWithGemini(input);
+    const isFake = result.fake_detected || result.verdict === 'FAKE';
+    const isCivicIssue =
+      result.is_civic_issue && !result.flags.includes('OFF_TOPIC_SCENE');
     return {
-      suspicious: result.verdict !== 'AUTHENTIC' || result.flags.length > 0,
+      verdict: result.verdict,
+      isFake,
+      isCivicIssue,
+      suspicious:
+        isFake || !isCivicIssue || result.verdict !== 'AUTHENTIC' || result.flags.length > 0,
       confidence: result.confidence,
       summary: result.summary,
       flags: result.flags,

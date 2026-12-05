@@ -163,19 +163,22 @@ export function AuditTimeline({
                       <Link2 className="h-3.5 w-3.5" />
                     </div>
                   ) : null}
-                  <div className="rounded-xl border border-border bg-background p-3">
+                  <div className="rounded-xl border border-border bg-background/70 p-3.5 transition-colors hover:bg-background">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-foreground">
-                        #{evt.sequence} · {evt.action}
+                      <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-muted px-1.5 font-mono text-[10px] font-bold text-foreground-secondary">
+                          #{evt.sequence}
+                        </span>
+                        <span>{evt.action.replaceAll("_", " ")}</span>
                       </span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground-secondary">
+                      <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-medium text-foreground-secondary">
                         {ROLE_LABELS[evt.actor_role] ?? evt.actor_role}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-foreground-muted">
+                    <p className="mt-1 text-[11px] tabular-nums text-foreground-muted">
                       {formatTimestamp(evt.created_at)}
                     </p>
-                    <div className="mt-2 space-y-0.5 border-t border-border pt-2">
+                    <div className="mt-2 space-y-0.5 border-t border-border/80 pt-2">
                       <HashValue label="Prev" value={evt.previous_hash} />
                       <HashValue label="Curr" value={evt.current_hash} />
                     </div>

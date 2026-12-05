@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { Building2, Plus, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import useSWR from "swr";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -9,7 +9,7 @@ import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   type AdminUser,
   createAdminWard,
@@ -19,6 +19,8 @@ import {
 } from "@/lib/client/api";
 import { ROLES, type Role } from "@/lib/client/contract";
 import { ROLE_LABELS } from "@/lib/client/navigation";
+import { ROLE_THEMES } from "@/lib/client/role-theme";
+import { cn } from "@/lib/utils";
 
 interface RowDraft {
   role: Role;
@@ -44,6 +46,10 @@ export default function AdminPanelPage() {
   const [drafts, setDrafts] = React.useState<Record<string, RowDraft>>({});
   const [savingId, setSavingId] = React.useState<string | null>(null);
   const [newWardName, setNewWardName] = React.useState("");
+  const [newWardLat, setNewWardLat] = React.useState("");
+  const [newWardLng, setNewWardLng] = React.useState("");
+  const [newWardRadius, setNewWardRadius] = React.useState("3000");
+  const [newWardKeywords, setNewWardKeywords] = React.useState("");
   const [creatingWard, setCreatingWard] = React.useState(false);
 
   const getDraft = (user: AdminUser): RowDraft =>
@@ -97,9 +103,25 @@ export default function AdminPanelPage() {
     }
     setCreatingWard(true);
     try {
-      await createAdminWard(newWardName.trim());
+      const latNum = newWardLat.trim() ? Number(newWardLat.trim()) : undefined;
+      const lngNum = newWardLng.trim() ? Number(newWardLng.trim()) : undefined;
+      const radNum = newWardRadius.trim() ? Number(newWardRadius.trim()) : undefined;
+      const kws = newWardKeywords
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await createAdminWard({
+        name: newWardName.trim(),
+        ...(Number.isFinite(latNum) ? { center_lat: latNum } : {}),
+        ...(Number.isFinite(lngNum) ? { center_lng: lngNum } : {}),
+        ...(Number.isFinite(radNum) ? { radius_m: radNum } : {}),
+        ...(kws.length > 0 ? { keywords: kws } : {}),
+      });
       setNewWardName("");
-      showToast({ title: "Ward created.", tone: "success" });
+      setNewWardLat("");
+      setNewWardLng("");
+      setNewWardKeywords("");
+      showToast({ title: "Ward created with geo-routing config.", tone: "success" });
       await mutateWards();
     } catch (err) {
       showToast({
@@ -117,51 +139,101 @@ export default function AdminPanelPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Admin Panel"
-        description="Assign roles, approve contractors, and allocate ward officers."
+        eyebrow="System Governance Console"
+        title="Administration & Access Control"
+        description="Manage municipal ward boundaries, authorize role permissions, and allocate ward officers."
+        badge={
+          <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Server-Enforced RBAC
+          </span>
+        }
       />
 
       <ProfileBannerCard />
 
       <Card>
-        <CardContent className="p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h2 className="font-heading text-base font-semibold text-foreground">
-              Municipal Wards ({wards?.length ?? 0})
-            </h2>
-          </div>
-
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Building2 className="h-4 w-4 text-slate-700" aria-hidden="true" />
+            Municipal Wards ({wards?.length ?? 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
           <form
             onSubmit={handleCreateWard}
-            className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            className="space-y-3"
           >
-            <input
-              type="text"
-              value={newWardName}
-              onChange={(e) => setNewWardName(e.target.value)}
-              placeholder="e.g. Ward 07 — Indiranagar Park"
-              aria-label="New ward name"
-              className="h-10 flex-1 rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-primary"
-            />
-            <Button
-              type="submit"
-              disabled={creatingWard || !newWardName.trim()}
-              size="sm"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {creatingWard ? "Adding..." : "Add ward"}
-            </Button>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <input
+                type="text"
+                value={newWardName}
+                onChange={(e) => setNewWardName(e.target.value)}
+                placeholder="e.g. Ward 07 — Indiranagar Park"
+                aria-label="New ward name"
+                className="h-10 flex-1 rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-slate-800"
+              />
+              <Button
+                type="submit"
+                disabled={creatingWard || !newWardName.trim()}
+                size="sm"
+                className="bg-[#1E293B] text-white hover:bg-[#0F172A]"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {creatingWard ? "Adding..." : "Add ward"}
+              </Button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-4">
+              <input
+                type="number"
+                step="any"
+                value={newWardLat}
+                onChange={(e) => setNewWardLat(e.target.value)}
+                placeholder="Center Lat (opt)"
+                aria-label="Ward center latitude"
+                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+              />
+              <input
+                type="number"
+                step="any"
+                value={newWardLng}
+                onChange={(e) => setNewWardLng(e.target.value)}
+                placeholder="Center Lng (opt)"
+                aria-label="Ward center longitude"
+                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+              />
+              <input
+                type="number"
+                value={newWardRadius}
+                onChange={(e) => setNewWardRadius(e.target.value)}
+                placeholder="Radius meters (3000)"
+                aria-label="Ward radius in meters"
+                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+              />
+              <input
+                type="text"
+                value={newWardKeywords}
+                onChange={(e) => setNewWardKeywords(e.target.value)}
+                placeholder="Area keywords (comma sep)"
+                aria-label="Ward area keywords"
+                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+              />
+            </div>
           </form>
 
           {wards && wards.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               {wards.map((w) => (
                 <span
                   key={w.id}
-                  className="inline-flex items-center rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-foreground-secondary"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground-secondary"
                 >
-                  {w.name}
+                  <span>{w.name}</span>
+                  {typeof w.center_lat === "number" && typeof w.center_lng === "number" ? (
+                    <span className="font-mono text-[10px] text-primary">
+                      ({w.center_lat.toFixed(3)}, {w.center_lng.toFixed(3)} · {w.radius_m ?? 3500}m)
+                    </span>
+                  ) : null}
                 </span>
               ))}
             </div>
@@ -169,117 +241,141 @@ export default function AdminPanelPage() {
         </CardContent>
       </Card>
 
-      {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 px-1">
+          <Users className="h-4 w-4 text-slate-700" aria-hidden="true" />
+          <h2 className="font-heading text-base font-semibold text-foreground">
+            Registered Accounts ({users?.length ?? 0})
+          </h2>
         </div>
-      ) : loadError ? (
-        <Card className="border-status-red-border">
-          <CardContent className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-status-red-fg">{loadError.message}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void mutateUsers();
-                void mutateWards();
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
-      ) : !users || users.length === 0 ? (
-        <EmptyState
-          title="No users found"
-          description="Users appear here after they sign in with Google for the first time."
-        />
-      ) : (
-        <div className="space-y-3">
-          {users.map((u) => {
-            const draft = getDraft(u);
-            const isSaving = savingId === u.id;
-            return (
-              <Card key={u.id}>
-                <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <p className="truncate font-heading text-sm font-semibold text-foreground">
-                      {u.full_name || "Unnamed user"}
-                    </p>
-                    <p className="truncate text-xs text-foreground-secondary">
-                      {u.email || u.id}
-                    </p>
-                    <p className="text-[11px] text-foreground-muted">
-                      Current: {ROLE_LABELS[u.role]}
-                      {u.role === "CONTRACTOR"
-                        ? ` • ${u.approved ? "Approved" : "Pending approval"}`
-                        : ""}
-                    </p>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
-                    <select
-                      aria-label={`Role for ${u.email ?? u.id}`}
-                      value={draft.role}
-                      onChange={(e) =>
-                        setDraft(u, { role: e.target.value as Role })
-                      }
-                      className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary"
-                    >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_LABELS[r]}
-                        </option>
-                      ))}
-                    </select>
+        {isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        ) : loadError ? (
+          <Card className="border-status-red-border">
+            <CardContent className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-status-red-fg">{loadError.message}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void mutateUsers();
+                  void mutateWards();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        ) : !users || users.length === 0 ? (
+          <EmptyState
+            title="No users found"
+            description="Users appear here after they register or sign in with Google."
+          />
+        ) : (
+          <div className="space-y-3">
+            {users.map((u) => {
+              const draft = getDraft(u);
+              const isSaving = savingId === u.id;
+              const roleBadge = ROLE_THEMES[u.role].badgeClasses;
+              return (
+                <Card key={u.id}>
+                  <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-heading text-sm font-bold text-foreground">
+                          {u.full_name || "Unnamed user"}
+                        </p>
+                        <span
+                          className={cn(
+                            "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                            roleBadge,
+                          )}
+                        >
+                          {ROLE_LABELS[u.role]}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs text-foreground-secondary">
+                        {u.email || u.id}
+                      </p>
+                      <p className="text-[11px] text-foreground-muted">
+                        {u.role === "CONTRACTOR"
+                          ? u.approved
+                            ? "Approved contractor"
+                            : "Pending contractor approval"
+                          : u.approved
+                            ? "Verified access"
+                            : "Standard access"}
+                      </p>
+                    </div>
 
-                    {draft.role === "OFFICER" ? (
+                    <div className="flex flex-wrap items-center gap-3">
                       <select
-                        aria-label={`Ward for ${u.email ?? u.id}`}
-                        value={draft.ward_id}
+                        aria-label={`Role for ${u.email ?? u.id}`}
+                        value={draft.role}
                         onChange={(e) =>
-                          setDraft(u, { ward_id: e.target.value })
+                          setDraft(u, { role: e.target.value as Role })
                         }
-                        className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                        className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
                       >
-                        <option value="">Select ward...</option>
-                        {(wards ?? []).map((w) => (
-                          <option key={w.id} value={w.id}>
-                            {w.name}
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]}
                           </option>
                         ))}
                       </select>
-                    ) : null}
 
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-                      <input
-                        type="checkbox"
-                        checked={draft.approved}
-                        onChange={(e) =>
-                          setDraft(u, { approved: e.target.checked })
-                        }
-                        className="h-4 w-4 rounded border-border-strong accent-primary"
-                      />
-                      Approved
-                    </label>
+                      {draft.role === "OFFICER" ? (
+                        <select
+                          aria-label={`Ward for ${u.email ?? u.id}`}
+                          value={draft.ward_id}
+                          onChange={(e) =>
+                            setDraft(u, { ward_id: e.target.value })
+                          }
+                          className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
+                        >
+                          <option value="">Select ward...</option>
+                          {(wards ?? []).map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
 
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={isSaving}
-                      onClick={() => void handleSaveUser(u)}
-                    >
-                      {isSaving ? "Saving..." : "Save"}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={draft.approved}
+                          onChange={(e) =>
+                            setDraft(u, { approved: e.target.checked })
+                          }
+                          className="h-4 w-4 rounded border-border-strong accent-slate-800"
+                        />
+                        Approved
+                      </label>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isSaving}
+                        onClick={() => void handleSaveUser(u)}
+                        className="bg-[#1E293B] text-white hover:bg-[#0F172A]"
+                      >
+                        {isSaving ? "Saving..." : "Save"}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

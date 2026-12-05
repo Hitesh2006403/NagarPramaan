@@ -17,6 +17,7 @@ import {
 import useSWR from "swr";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { SimulatedBadge } from "@/components/shared/SimulatedBadge";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string
   }, [value]);
 
   return (
-    <span>
+    <span className="tabular-nums">
       {display}
       {suffix}
     </span>
@@ -130,11 +131,14 @@ export default function AccountabilityDashboardPage() {
       ]
     : [];
 
+  const closurePercent = data?.verified_closure_rate.percent ?? 0;
+
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="Municipal Accountability Analytics"
         title="Accountability Dashboard"
-        description="Ward-level verified closure rates. Awaiting responses are never counted as verified."
+        description="Ward-level verified closure rates. Pending citizen replies are never counted as verified."
         badge={
           data?.simulated ? <SimulatedBadge label="Simulated data" /> : undefined
         }
@@ -157,6 +161,8 @@ export default function AccountabilityDashboardPage() {
           </label>
         }
       />
+
+      <ProfileBannerCard />
 
       {isLoading ? (
         <div className="space-y-4">
@@ -189,29 +195,44 @@ export default function AccountabilityDashboardPage() {
         />
       ) : (
         <>
-          {/* Hero metric card */}
-          <Card>
-            <CardContent className="flex flex-col gap-2 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+          {/* Executive Hero Metric Card */}
+          <Card className="border-t-4 border-t-[#0F766E]">
+            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
                   Verified Closure Rate
                 </p>
-                <p className="mt-1 font-heading text-4xl font-bold text-foreground sm:text-5xl">
+                <p className="font-heading text-4xl font-bold text-foreground sm:text-5xl">
                   {data.verified_closure_rate.denominator === 0 ? (
                     "—"
                   ) : (
-                    <AnimatedNumber
-                      value={data.verified_closure_rate.percent ?? 0}
-                      suffix="%"
-                    />
+                    <AnimatedNumber value={closurePercent} suffix="%" />
                   )}
                 </p>
-                <p className="mt-2 text-sm text-foreground-secondary">
+                <p className="text-sm text-foreground-secondary">
                   {data.verified_closure_rate.denominator === 0
                     ? "No claimed-complete complaints in this period"
-                    : `${data.verified_closure_rate.numerator} of ${data.verified_closure_rate.denominator} claimed-complete complaints verified, ${formatPeriod(data.period.from, data.period.to)}`}
+                    : `${data.verified_closure_rate.numerator} of ${data.verified_closure_rate.denominator} claimed-complete complaints verified · ${formatPeriod(data.period.from, data.period.to)}`}
                 </p>
               </div>
+
+              {data.verified_closure_rate.denominator > 0 ? (
+                <div className="w-full max-w-xs space-y-2 rounded-xl border border-border bg-background p-4">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-foreground-secondary">Verification Progress</span>
+                    <span className="tabular-nums text-[#0F766E]">{closurePercent}%</span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-[#0F766E] transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.max(0, closurePercent))}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-foreground-muted">
+                    Verified ÷ Claimed Complete
+                  </p>
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -252,11 +273,11 @@ export default function AccountabilityDashboardPage() {
             ].map((stat) => (
               <Card key={stat.label}>
                 <CardContent className="p-4">
-                  <p className="text-xs font-medium text-foreground-secondary">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
                     {stat.label}
                   </p>
                   <p
-                    className={`mt-1 font-heading text-2xl font-bold ${stat.tone}`}
+                    className={`mt-1.5 font-heading text-2xl font-bold ${stat.tone}`}
                   >
                     <AnimatedNumber value={stat.value} />
                   </p>
@@ -305,12 +326,11 @@ export default function AccountabilityDashboardPage() {
                           ];
                         }}
                       />
-                      <Bar dataKey="rate" fill="#3730A3" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="rate" fill="#0F766E" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
 
-                {/* Accessible table alternative */}
                 <table className="sr-only">
                   <caption>Closure rate by ward</caption>
                   <thead>
@@ -381,7 +401,6 @@ export default function AccountabilityDashboardPage() {
                   ))}
                 </div>
 
-                {/* Accessible table alternative */}
                 <table className="sr-only">
                   <caption>Outcome mix</caption>
                   <thead>

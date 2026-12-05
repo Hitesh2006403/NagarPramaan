@@ -139,9 +139,9 @@ export function AuthenticityBanner({
         {authenticity.summary}
       </p>
 
-      {/* GPS, trusted server timestamp, and cryptographic/perceptual hash summary */}
+      {/* GPS, area name, trusted server timestamp, and cryptographic/perceptual hash summary */}
       <div className="mt-2.5 flex flex-wrap gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1 rounded-lg bg-white/70 px-2.5 py-1 font-medium text-slate-800">
+        <span className="inline-flex items-center gap-1 rounded-lg bg-white/75 px-2.5 py-1 font-medium text-slate-800">
           <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
           {authenticity.has_gps && authenticity.geo_label
             ? `${authenticity.geo_label}${

@@ -26,6 +26,7 @@ export interface CompareImagesInput {
   afterMimeType: string;
   category: string;
   description: string;
+  modelOverride?: string;
 }
 
 export class GeminiComparisonError extends Error {
@@ -98,6 +99,11 @@ function buildPromptText(category: string, description: string): string {
     '--- END QUOTED CITIZEN DESCRIPTION ---',
     '',
     'Image 1 is the BEFORE/reference photo. Image 2 is the AFTER photo.',
+    'Ignore differences inside any bottom NagarPramaan geo-tag watermark card (timestamps, BEFORE vs AFTER label). Compare ONLY the actual physical scene, surroundings, structures, surfaces, and objects.',
+    'Set "same_location_confidence" strictly as:',
+    '- "HIGH": Clearly the same physical site, street, background structures, or exact subject as Image 1 (including repaired/cleaned state at the same spot).',
+    '- "MEDIUM": Likely the same site or subject from a shifted camera angle or distance with shared landmarks/surfaces.',
+    '- "LOW": Clearly a DIFFERENT place, unrelated indoor/outdoor scene, completely different objects, or cannot be matched to Image 1.',
     'Return valid JSON matching the schema. Set "severity" to null for now.',
   ].join('\n');
 }
@@ -213,7 +219,12 @@ export async function compareEvidenceImages(
 
   const env = getEnv();
   const apiKey = (process.env.GEMINI_API_KEY ?? env.GEMINI_API_KEY ?? '').trim();
-  const model = (process.env.GEMINI_MODEL ?? env.GEMINI_MODEL ?? 'gemini-2.5-flash').trim();
+  const model = (
+    input.modelOverride ??
+    process.env.GEMINI_MODEL ??
+    env.GEMINI_MODEL ??
+    'gemini-2.5-flash'
+  ).trim();
 
   if (!apiKey) {
     throw new GeminiComparisonError('GEMINI_API_KEY is not configured on the server', false);

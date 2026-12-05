@@ -22,6 +22,7 @@ export interface StoredAuthenticityRow {
   sha256_hash?: string | null;
   perceptual_hash?: string | null;
   server_timestamp?: string | null;
+  exif_summary?: Record<string, unknown> | null;
   model: string | null;
 }
 
@@ -118,7 +119,10 @@ export async function saveEvidenceAuthenticity(params: {
       flags: params.authenticity.flags,
       reasons: params.authenticity.reasons,
       summary: params.authenticity.summary,
-      exif_summary: params.exifSummary,
+      exif_summary: {
+        ...params.exifSummary,
+        ...(params.authenticity.area_name ? { area_name: params.authenticity.area_name } : {}),
+      },
       distance_from_report_m: params.authenticity.distance_from_report_m ?? null,
       model: params.authenticity.model ?? null,
     };
@@ -166,7 +170,7 @@ export async function fetchAuthenticityForComplaints(
   let { data, error } = await supabase
     .from('evidence_authenticity')
     .select(
-      'evidence_id, complaint_id, evidence_type, verification_status, verdict, confidence, is_fake, flags, reasons, summary, distance_from_report_m, sha256_hash, perceptual_hash, server_timestamp, model',
+      'evidence_id, complaint_id, evidence_type, verification_status, verdict, confidence, is_fake, flags, reasons, summary, distance_from_report_m, sha256_hash, perceptual_hash, server_timestamp, exif_summary, model',
     )
     .in('complaint_id', complaintIds);
 
@@ -174,7 +178,7 @@ export async function fetchAuthenticityForComplaints(
     const fallback = await supabase
       .from('evidence_authenticity')
       .select(
-        'evidence_id, complaint_id, evidence_type, verdict, confidence, is_fake, flags, reasons, summary, distance_from_report_m, model',
+        'evidence_id, complaint_id, evidence_type, verdict, confidence, is_fake, flags, reasons, summary, distance_from_report_m, exif_summary, model',
       )
       .in('complaint_id', complaintIds);
     data = fallback.data as typeof data;

@@ -13,7 +13,10 @@ import { complaintsRouter } from './routes/complaints';
 import { contractorRouter } from './routes/contractor';
 import { dashboardRouter } from './routes/dashboard';
 import { evidenceRouter } from './routes/evidence';
+import { geoRouter } from './routes/geo';
 import { officerRouter } from './routes/officer';
+import { ratingsRouter } from './routes/ratings';
+import { votesRouter } from './routes/votes';
 
 /**
  * Builds the Express application instance without binding to a port
@@ -55,10 +58,13 @@ export function createApp() {
 
   app.use('/api', authRouter);
   app.use('/api', adminRouter);
+  app.use('/api', votesRouter);
   app.use('/api', complaintsRouter);
   app.use('/api', assignmentsRouter);
   app.use('/api', contractorRouter);
   app.use('/api', evidenceRouter);
+  app.use('/api', geoRouter);
+  app.use('/api', ratingsRouter);
   app.use('/api', auditRouter);
   app.use('/api', citizenResponseRouter);
   app.use('/api', aiRouter);

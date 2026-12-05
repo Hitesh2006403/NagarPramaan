@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { CitizenResponsePayloadSchema } from '../../types/api';
 import { applyTransition, type TransitionStep } from '../lib/audit/transition';
+import { recalculateRatingsForComplaint } from '../lib/ratings/calculateRatings';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -29,7 +30,7 @@ citizenResponseRouter.post(
       return sendError(res, 400, parsed.message);
     }
 
-    const { complaint_id, response, comment } = parsed.data;
+    const { complaint_id, response, comment, quality_rating } = parsed.data;
     const { supabase, user, profile } = req.auth!;
 
     try {
@@ -57,6 +58,33 @@ citizenResponseRouter.post(
         );
       }
 
+      // Guard against duplicate feedback for the same repair round
+      const [{ data: latestAfter }, { data: existingResp }] = await Promise.all([
+        supabase
+          .from('evidence')
+          .select('created_at')
+          .eq('complaint_id', complaint_id)
+          .eq('evidence_type', 'AFTER')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('citizen_responses')
+          .select('id, created_at')
+          .eq('complaint_id', complaint_id)
+          .eq('citizen_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (
+        existingResp &&
+        (!latestAfter || Date.parse(existingResp.created_at) >= Date.parse(latestAfter.created_at))
+      ) {
+        return sendError(res, 409, 'Feedback already submitted for this completed repair');
+      }
+
       // 2. Insert citizen response through caller's RLS session (preserve prior responses)
       const { data: inserted, error: insertErr } = await supabase
         .from('citizen_responses')
@@ -65,6 +93,7 @@ citizenResponseRouter.post(
           citizen_id: user.id,
           response,
           comment: comment && comment.length > 0 ? comment : null,
+          ...(typeof quality_rating === 'number' ? { quality_rating } : {}),
         })
         .select('id')
         .single();
@@ -110,6 +139,10 @@ citizenResponseRouter.post(
           transition.error,
         );
       }
+
+      await recalculateRatingsForComplaint(complaint_id).catch((err) => {
+        console.warn('[citizen-response] Rating refresh failed:', err);
+      });
 
       return res.status(201).json({
         id: inserted.id,

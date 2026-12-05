@@ -4,9 +4,9 @@
   color-scheme: light;
 
   /* Core surfaces & typography */
-  --bg-canvas: #F8FAFC;
+  --bg-canvas: #F4F6F9;
   --bg-surface: #FFFFFF;
-  --bg-muted: #F1F5F9;
+  --bg-muted: #EEF2F6;
   --text-primary: #0F172A;
   --text-secondary: #475569;
   --text-muted: #64748B;
@@ -14,11 +14,11 @@
   --border-strong: #CBD5E1;
 
   /* Brand & action colours */
-  --brand-primary: #3730A3;
-  --brand-primary-hover: #312E81;
-  --brand-primary-soft: #EEF2FF;
-  --brand-secondary: #0D9488;
-  --brand-secondary-hover: #0F766E;
+  --brand-primary: #1D4ED8;
+  --brand-primary-hover: #1E40AF;
+  --brand-primary-soft: #EFF6FF;
+  --brand-secondary: #0F766E;
+  --brand-secondary-hover: #115E59;
   --brand-secondary-soft: #F0FDFA;
 
   /* Semantic status colours (never use raw hex in components) */

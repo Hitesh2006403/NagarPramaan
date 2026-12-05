@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import type { UploadEvidenceResponse } from "@/lib/client/contract";
 import { uploadEvidence } from "@/lib/client/api";
 import {
+  acquireFreshGpsFix,
   type CameraErrorInfo,
   type CapturedFrame,
   captureVideoFrameToJpeg,
@@ -23,6 +24,7 @@ import {
   formatGeoCoordinates,
   type GpsFix,
   type GpsTrackerStatus,
+  lookupAreaName,
   openRearCameraStream,
   stopMediaStream,
   watchGpsTracker,
@@ -120,11 +122,26 @@ export function CameraCapture({
     if (!videoRef.current) return;
     setUploadError(null);
     try {
+      let resolvedFix = gpsFix;
+      if (!resolvedFix) {
+        resolvedFix = await acquireFreshGpsFix();
+        if (resolvedFix) setGpsFix(resolvedFix);
+      } else if (!resolvedFix.areaName) {
+        const areaName = await lookupAreaName(
+          resolvedFix.latitude,
+          resolvedFix.longitude,
+        );
+        if (areaName) {
+          resolvedFix = { ...resolvedFix, areaName };
+          setGpsFix(resolvedFix);
+        }
+      }
+
       const frame = await captureVideoFrameToJpeg(videoRef.current, 1600, 0.85, {
         roleLabel: "Contractor",
         captureLabel: evidenceType,
         wardName: wardName ?? null,
-        gpsFix,
+        gpsFix: resolvedFix,
       });
       // Stop tracks immediately once a capture is accepted
       stopMediaStream(streamRef.current);
@@ -209,7 +226,7 @@ export function CameraCapture({
               aria-hidden="true"
             />
             {gpsFix
-              ? `GPS Locked: ${formatGeoCoordinates(gpsFix.latitude, gpsFix.longitude)} (±${gpsFix.accuracy} m)`
+              ? `${gpsFix.areaName ? `${gpsFix.areaName} · ` : ""}${formatGeoCoordinates(gpsFix.latitude, gpsFix.longitude)} (±${gpsFix.accuracy} m)`
               : gpsStatus === "unavailable"
                 ? "GPS unavailable — enable location for verified geo-tag"
                 : "Acquiring live GPS fix..."}

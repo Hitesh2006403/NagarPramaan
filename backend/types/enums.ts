@@ -96,6 +96,28 @@ export const COMPLAINT_CATEGORIES = [
 export const ComplaintCategorySchema = z.enum(COMPLAINT_CATEGORIES);
 export type ComplaintCategory = z.infer<typeof ComplaintCategorySchema>;
 
+export const DEPARTMENTS = [
+  'PWD',
+  'BWSSB',
+  'ELECTRICAL',
+  'MUNICIPAL',
+  'MANUAL_REVIEW',
+] as const;
+export const DepartmentSchema = z.enum(DEPARTMENTS);
+export type Department = z.infer<typeof DepartmentSchema>;
+
+export const COMPLAINT_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
+export const ComplaintPrioritySchema = z.enum(COMPLAINT_PRIORITIES);
+export type ComplaintPriority = z.infer<typeof ComplaintPrioritySchema>;
+
+export const DEPARTMENT_LABELS: Record<Department, string> = {
+  PWD: 'PWD (Public Works Dept.)',
+  BWSSB: 'BWSSB (Water & Sewerage)',
+  ELECTRICAL: 'Electrical Department',
+  MUNICIPAL: 'Local Municipal Body',
+  MANUAL_REVIEW: 'Manual Officer Review',
+};
+
 /**
  * Agreed Phase 0B timeline step labels (shared/API_CONTRACT.md Section 6).
  */

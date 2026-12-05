@@ -1,28 +1,101 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { Plus, RefreshCw } from "lucide-react";
+import {
+  BellRing,
+  Camera,
+  ChevronRight,
+  Clock,
+  Compass,
+  FileClock,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  ThumbsUp,
+} from "lucide-react";
 import useSWR from "swr";
 import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { PageHeader } from "@/components/shared/PageHeader";
+import {
+  DepartmentBadge,
+  PriorityChip,
+} from "@/components/shared/PriorityDepartmentChips";
 import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
+import { RatingSummaryCard } from "@/components/shared/RatingSummaryCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
+import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { getComplaints } from "@/lib/client/api";
-import { formatComplaintId } from "@/lib/client/format";
+import {
+  getComplaints,
+  getNearbyComplaints,
+  getRatings,
+  voteOnComplaint,
+} from "@/lib/client/api";
+import type { ComplaintStatus } from "@/lib/client/contract";
+import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
 import { useWards } from "@/lib/client/use-wards";
+import { cn } from "@/lib/utils";
+
+type CitizenFilter = "ALL" | "AWAITING" | "OPEN" | "VERIFIED";
+
+const STAGE_STEPS = ["Reported", "Assigned", "Repaired", "Closed"] as const;
+
+function getWorkflowStage(status: ComplaintStatus): number {
+  switch (status) {
+    case "SUBMITTED":
+      return 0;
+    case "ASSIGNED":
+    case "REASSIGNED":
+    case "IN_PROGRESS":
+    case "FURTHER_REPAIR_REQUIRED":
+      return 1;
+    case "EVIDENCE_SUBMITTED":
+    case "AI_ASSESSED":
+    case "AWAITING_CITIZEN":
+    case "CITIZEN_ACCEPTS":
+    case "CITIZEN_REJECTS":
+    case "OFFICER_REVIEW":
+    case "DISPUTE_REVIEW":
+      return 2;
+    case "VERIFIED_COMPLETE":
+      return 3;
+    default:
+      return 0;
+  }
+}
 
 export default function CitizenDashboardPage() {
-  const { getWardName } = useWards();
+  const { wards, getWardName } = useWards();
+  const { showToast } = useToast();
   const { data, error, isLoading, mutate } = useSWR(
     "complaints.list",
     getComplaints,
   );
+  const [nearbyWardId, setNearbyWardId] = React.useState<string>("");
+  const {
+    data: nearbyData,
+    isLoading: nearbyLoading,
+    mutate: mutateNearby,
+  } = useSWR(["complaints.nearby", nearbyWardId], ([, wid]) =>
+    getNearbyComplaints(wid ? { wardId: wid } : undefined),
+  );
+  const { data: ratingsData, isLoading: ratingsLoading } = useSWR(
+    "ratings.overview",
+    () => getRatings(),
+  );
+
+  const [filter, setFilter] = React.useState<CitizenFilter>("ALL");
+  const [votingId, setVotingId] = React.useState<string | null>(null);
 
   const complaints = data?.complaints ?? [];
+  const nearbyComplaints = nearbyData?.complaints ?? [];
+  const wardRatings = ratingsData?.ward_ratings ?? [];
+  const contractorRatings = ratingsData?.contractor_ratings ?? [];
+
   const openCount = complaints.filter(
     (c) => c.status !== "VERIFIED_COMPLETE",
   ).length;
@@ -33,62 +106,175 @@ export default function CitizenDashboardPage() {
     (c) => c.status === "VERIFIED_COMPLETE",
   ).length;
 
+  const filtered = complaints.filter((c) => {
+    if (filter === "AWAITING") return c.status === "AWAITING_CITIZEN";
+    if (filter === "OPEN") return c.status !== "VERIFIED_COMPLETE";
+    if (filter === "VERIFIED") return c.status === "VERIFIED_COMPLETE";
+    return true;
+  });
+
+  const handleVote = async (complaintId: string) => {
+    setVotingId(complaintId);
+    try {
+      const res = await voteOnComplaint(complaintId);
+      showToast({
+        title: `Vote recorded (${res.vote_count} support${res.vote_count === 1 ? "" : "s"})`,
+        description: `Priority is now ${res.priority}.`,
+        tone: "success",
+      });
+      await Promise.all([mutateNearby(), mutate()]);
+    } catch (err) {
+      showToast({
+        title: "Could not submit vote",
+        description: err instanceof Error ? err.message : "Vote rejected.",
+        tone: "error",
+      });
+    } finally {
+      setVotingId(null);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="My Complaints"
-        description="Track your reported civic issues and confirm repairs."
-        actions={
-          <Link
-            href="/citizen/report"
-            className="hidden h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover sm:inline-flex"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Report issue
-          </Link>
-        }
-      />
+    <div className="space-y-8">
+      {/* Citizen Hero Command Card */}
+      <section className="relative overflow-hidden rounded-2xl border border-[#1E40AF]/25 bg-gradient-to-br from-[#0F2647] via-[#17396D] to-[#1E40AF] p-6 text-white shadow-sm sm:p-7">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-xl space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-100">
+              <ShieldCheck className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
+              Citizen Service Portal · Live Geo-Tagged Evidence
+            </span>
+            <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+              My Civic Complaints
+            </h1>
+            <p className="text-sm leading-relaxed text-blue-100/90">
+              Report issues with automatic AI department routing & GPS ward mapping, vote on nearby civic problems, and verify repairs.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Link
+              href="/citizen/report"
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-[#0F2647] shadow-sm transition-colors hover:bg-blue-50"
+            >
+              <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
+              Report New Issue
+            </Link>
+          </div>
+        </div>
+      </section>
 
       <ProfileBannerCard />
 
-      {/* 3 crisp summary stats */}
-      <div className="grid grid-cols-3 gap-3">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-foreground-secondary">Open</p>
-            <p className="mt-1 font-heading text-2xl font-bold text-foreground">
-              {isLoading ? "—" : openCount}
-            </p>
+      {/* 3 Icon-Backed KPI Metrics */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        <Card className="border-border/80 transition-colors hover:border-primary/40">
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
+                Active in Ward
+              </p>
+              <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
+                {isLoading ? "—" : openCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-foreground-secondary">
+                Ongoing inspection or repair
+              </p>
+            </div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">
+              <FileClock className="h-5 w-5" aria-hidden="true" />
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-status-amber-fg">
-              Awaiting reply
-            </p>
-            <p className="mt-1 font-heading text-2xl font-bold text-foreground">
-              {isLoading ? "—" : awaitingCount}
-            </p>
+
+        <Card
+          className={cn(
+            "border-border/80 transition-colors",
+            awaitingCount > 0 && "border-status-amber-border bg-status-amber-bg/20",
+          )}
+        >
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-status-amber-fg">
+                Awaiting Your Reply
+              </p>
+              <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
+                {isLoading ? "—" : awaitingCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-foreground-secondary">
+                {awaitingCount > 0 ? "Confirm or dispute repair" : "No pending confirmations"}
+              </p>
+            </div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-status-amber-bg text-status-amber-fg">
+              <BellRing className="h-5 w-5" aria-hidden="true" />
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium text-status-green-fg">
-              Verified fixed
-            </p>
-            <p className="mt-1 font-heading text-2xl font-bold text-foreground">
-              {isLoading ? "—" : verifiedCount}
-            </p>
+
+        <Card className="border-border/80 transition-colors hover:border-status-green-border">
+          <CardContent className="flex items-center justify-between p-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-status-green-fg">
+                Verified Closed
+              </p>
+              <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
+                {isLoading ? "—" : verifiedCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-foreground-secondary">
+                Officer closed & audited
+              </p>
+            </div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-status-green-bg text-status-green-fg">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Complaint list */}
+      {/* Filter pills for My Complaints */}
+      {complaints.length > 0 ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3"
+          role="tablist"
+          aria-label="Filter complaints"
+        >
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { key: "ALL", label: `All (${complaints.length})` },
+                { key: "AWAITING", label: `Awaiting reply (${awaitingCount})` },
+                { key: "OPEN", label: `In progress (${openCount})` },
+                { key: "VERIFIED", label: `Verified (${verifiedCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab.key}
+                onClick={() => setFilter(tab.key)}
+                className={cn(
+                  "h-9 cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors",
+                  filter === tab.key
+                    ? "border-primary bg-primary text-white shadow-xs"
+                    : "border-border-strong bg-surface text-foreground-secondary hover:bg-muted",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => void mutate()}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
+      ) : null}
+
+      {/* My Complaints grid */}
       {isLoading ? (
-        <div className="space-y-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-72 w-full" />
         </div>
       ) : error ? (
         <Card className="border-status-red-border">
@@ -103,60 +289,315 @@ export default function CitizenDashboardPage() {
       ) : complaints.length === 0 ? (
         <EmptyState
           title="No complaints reported yet"
-          description="Tap Report issue to submit a road, drainage, footpath, or streetlight problem with a photo."
+          description="Tap Report New Issue to capture a live geo-tagged camera photo of a road, drainage, footpath, or streetlight issue."
           action={
             <Link
               href="/citizen/report"
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white"
+              className="inline-flex h-10.5 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Report issue
             </Link>
           }
         />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No complaints in this filter"
+          description="Try switching filters above to view your other reported issues."
+        />
       ) : (
-        <div className="space-y-3">
-          {complaints.map((item, idx) => (
-            <Link
-              key={item.id}
-              href={`/citizen/complaints/${item.id}`}
-              className="block animate-fade-up"
-              style={{ animationDelay: `${idx * 60}ms` }}
-            >
-              <Card className="transition-colors hover:border-primary/40">
-                <CardContent className="flex items-center gap-4 p-4">
-                  {/* Plain img for expiring signed URLs */}
-                  <img
-                    src={item.photo_url}
-                    alt={item.title}
-                    onError={() => void mutate()}
-                    className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover bg-muted"
-                  />
-                  <div className="min-w-0 flex-1">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {filtered.map((item, idx) => {
+            const stageIdx = getWorkflowStage(item.status);
+            const areaName =
+              item.geo_verification?.after?.area_name ??
+              item.geo_verification?.report?.area_name;
+
+            return (
+              <Link
+                key={item.id}
+                href={`/citizen/complaints/${item.id}`}
+                className="group block animate-fade-up"
+                style={{ animationDelay: `${idx * 45}ms` }}
+              >
+                <Card
+                  className={cn(
+                    "h-full overflow-hidden transition-all group-hover:border-primary/50 group-hover:shadow-md",
+                    item.status === "AWAITING_CITIZEN" &&
+                      "border-status-amber-border ring-1 ring-status-amber-border/50",
+                  )}
+                >
+                  <div className="relative h-44 w-full overflow-hidden bg-muted">
+                    <img
+                      src={item.photo_url}
+                      alt={item.title}
+                      onError={() => void mutate()}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                    />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent" />
+
+                    <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-xs">
+                        {item.category}
+                      </span>
+                    </div>
+
+                    <div className="absolute top-3 right-3">
+                      <AuthenticityChip
+                        auth={
+                          item.geo_verification?.after ??
+                          item.geo_verification?.report
+                        }
+                      />
+                    </div>
+
+                    {areaName ? (
+                      <div className="absolute bottom-2.5 left-3 right-3 flex items-center gap-1.5 text-xs font-medium text-white">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-teal-300" aria-hidden="true" />
+                        <span className="truncate">{areaName}</span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <CardContent className="space-y-3.5 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-medium text-foreground-muted">
+                      <span className="font-mono text-xs font-semibold text-foreground-muted">
                         {formatComplaintId(item.id)}
                       </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <AuthenticityChip auth={item.geo_verification?.after ?? item.geo_verification?.report} />
-                        <StatusChip status={item.status} />
+                      <StatusChip status={item.status} />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <DepartmentBadge
+                        department={item.department}
+                        needsManualReview={item.needs_manual_review}
+                      />
+                      <PriorityChip
+                        priority={item.priority}
+                        voteCount={item.vote_count}
+                      />
+                    </div>
+
+                    <div>
+                      <h2 className="line-clamp-1 font-heading text-base font-semibold text-foreground group-hover:text-primary">
+                        {item.title}
+                      </h2>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-secondary">
+                        <span>{getWardName(item.ward_id)}</span>
+                        <span className="inline-flex items-center gap-1 text-foreground-muted tabular-nums">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {formatTimestamp(item.created_at)}
+                        </span>
                       </div>
                     </div>
-                    <h2 className="mt-1 truncate font-heading text-base font-semibold text-foreground">
-                      {item.title}
-                    </h2>
-                    <p className="mt-0.5 truncate text-xs text-foreground-secondary">
-                      {item.category} · {getWardName(item.ward_id)}
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+
+                    <div className="space-y-1.5 pt-1">
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {STAGE_STEPS.map((label, sIdx) => {
+                          const completed = sIdx <= stageIdx;
+                          return (
+                            <div key={label} className="space-y-1">
+                              <div
+                                className={cn(
+                                  "h-1.5 w-full rounded-full transition-colors",
+                                  completed ? "bg-primary" : "bg-muted",
+                                )}
+                              />
+                              <p
+                                className={cn(
+                                  "text-[10px] font-medium",
+                                  completed
+                                    ? "text-foreground"
+                                    : "text-foreground-muted",
+                                )}
+                              >
+                                {label}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-xs font-semibold text-primary">
+                      <span>
+                        {item.status === "AWAITING_CITIZEN"
+                          ? "Review completed repair now"
+                          : "Inspect evidence & timeline"}
+                      </span>
+                      <ChevronRight
+                        className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       )}
 
-      {/* Floating action button on mobile, clear of bottom nav */}
+      {/* Nearby Public Issues + Citizen Support Voting */}
+      <section className="space-y-4 border-t border-border pt-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              Community Priority Feed
+            </p>
+            <h2 className="font-heading text-xl font-bold text-foreground">
+              Nearby Reported Issues
+            </h2>
+            <p className="text-xs text-foreground-secondary">
+              Vote once every 7 days on unresolved civic problems to raise repair priority (1 vote = Low, 2 = Medium, 3+ = High).
+            </p>
+          </div>
+          <select
+            aria-label="Filter nearby issues by ward"
+            value={nearbyWardId}
+            onChange={(e) => setNearbyWardId(e.target.value)}
+            className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <option value="">All Wards</option>
+            {wards.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {nearbyLoading ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Skeleton className="h-60 w-full" />
+            <Skeleton className="h-60 w-full" />
+          </div>
+        ) : nearbyComplaints.length === 0 ? (
+          <EmptyState
+            title="No nearby issues reported yet"
+            description="Reported issues in this ward will appear here so neighbors can upvote priority."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {nearbyComplaints.map((issue) => {
+              const isResolved = issue.status === "VERIFIED_COMPLETE";
+              const isVoting = votingId === issue.id;
+              return (
+                <Card key={issue.id} className="overflow-hidden border-border/80">
+                  <div className="relative h-40 w-full overflow-hidden bg-muted">
+                    {issue.photo_url ? (
+                      <img
+                        src={issue.photo_url}
+                        alt={issue.title}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs text-foreground-muted">
+                        Photo unavailable
+                      </div>
+                    )}
+                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                      <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
+                        {issue.category}
+                      </span>
+                    </div>
+                    <div className="absolute top-3 right-3">
+                      <PriorityChip priority={issue.priority} voteCount={issue.vote_count} />
+                    </div>
+                  </div>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-foreground-muted">
+                        {formatComplaintId(issue.id)}
+                      </span>
+                      <StatusChip status={issue.status} />
+                    </div>
+                    <h3 className="line-clamp-1 font-heading text-base font-semibold text-foreground">
+                      {issue.title}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <DepartmentBadge department={issue.department} />
+                      <span className="inline-flex items-center gap-1 text-xs text-foreground-secondary">
+                        <MapPin className="h-3 w-3 text-primary" aria-hidden="true" />
+                        {issue.area_name ?? getWardName(issue.ward_id)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                      <div className="text-[11px] text-foreground-muted">
+                        <p className="font-semibold text-foreground">
+                          {issue.vote_count} citizen support{issue.vote_count === 1 ? "" : "s"}
+                        </p>
+                        {issue.last_voted_at ? (
+                          <p>Latest vote: {formatTimestamp(issue.last_voted_at)}</p>
+                        ) : (
+                          <p>Be the first to support</p>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!issue.citizen_can_vote || isVoting || isResolved}
+                        variant={issue.citizen_can_vote ? "primary" : "outline"}
+                        onClick={() => void handleVote(issue.id)}
+                      >
+                        <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        {isResolved
+                          ? "Resolved"
+                          : isVoting
+                            ? "Voting..."
+                            : issue.citizen_can_vote
+                              ? "Support Issue"
+                              : "Voted (7d lock)"}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Ward & Contractor Performance Ratings */}
+      <section className="space-y-4 border-t border-border pt-6">
+        <div>
+          <h2 className="font-heading text-xl font-bold text-foreground">
+            Ward & Contractor Performance Ratings
+          </h2>
+          <p className="text-xs text-foreground-secondary">
+            Live weighted 5-star scores calculated from verified repairs, citizen feedback, and completion times.
+          </p>
+        </div>
+
+        {ratingsLoading ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {wardRatings.map((wr) => (
+              <RatingSummaryCard
+                key={wr.ward_id}
+                kind="ward"
+                name={wr.ward_name ?? getWardName(wr.ward_id)}
+                rating={wr}
+              />
+            ))}
+            {contractorRatings.map((cr) => (
+              <RatingSummaryCard
+                key={cr.contractor_id}
+                kind="contractor"
+                name={cr.contractor_name ?? "Approved Contractor"}
+                rating={cr}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Floating action button on mobile */}
       <Link
         href="/citizen/report"
         aria-label="Report issue"

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AiAssessment,
   ComplaintItem,
+  DepartmentHistoryItem,
   EvidenceAuthenticity,
   GeoVerificationSummary,
   LatestDecision,
@@ -19,7 +20,10 @@ import {
   TIMELINE_STEPS,
   type AiOutcome,
   type CitizenResponseState,
+  type ComplaintCategory,
+  type ComplaintPriority,
   type ComplaintStatus,
+  type Department,
   type OfficerDecision,
 } from '../../../types/enums';
 
@@ -33,9 +37,19 @@ export interface ComplaintRow {
   ward_id: string;
   status: ComplaintStatus;
   created_at: string;
+  department?: Department | null;
+  ai_predicted_category?: ComplaintCategory | null;
+  ai_category_confidence?: number | null;
+  ai_classification_reason?: string | null;
+  needs_manual_review?: boolean;
+  priority?: ComplaintPriority;
+  vote_count?: number;
+  last_voted_at?: string | null;
+  sla_deadline_at?: string | null;
+  resolved_at?: string | null;
 }
 
-interface EvidenceRow {
+export interface EvidenceGeoRow {
   id: string;
   complaint_id: string;
   evidence_type: 'REPORT' | 'BEFORE' | 'AFTER';
@@ -48,10 +62,124 @@ interface EvidenceRow {
   created_at: string;
 }
 
+/**
+ * Shared helper building an EvidenceAuthenticity summary from an evidence row +
+ * stored authenticity record, computing relative complaint distance and area geo-label.
+ */
+export function buildEvidenceAuthenticityItem(
+  ev: EvidenceGeoRow | undefined,
+  reportRef: EvidenceGeoRow | undefined,
+  authByEvId: Map<string, StoredAuthenticityRow>,
+): EvidenceAuthenticity | undefined {
+  if (!ev) return undefined;
+  const stored: StoredAuthenticityRow | undefined = authByEvId.get(ev.id);
+  const hasGps = ev.latitude !== null && ev.longitude !== null;
+  const dist =
+    stored?.distance_from_report_m ??
+    (hasGps &&
+    reportRef &&
+    reportRef.id !== ev.id &&
+    reportRef.latitude !== null &&
+    reportRef.longitude !== null
+      ? haversineDistanceMeters(
+          reportRef.latitude,
+          reportRef.longitude,
+          ev.latitude!,
+          ev.longitude!,
+        )
+      : null);
+
+  const derivedStatus =
+    stored?.verification_status ??
+    (stored?.verdict === 'AUTHENTIC'
+      ? 'VERIFIED'
+      : stored?.verdict === 'SUSPICIOUS' || stored?.verdict === 'FAKE'
+        ? 'SUSPICIOUS'
+        : dist !== null && dist > 500
+          ? 'SUSPICIOUS'
+          : hasGps
+            ? 'VERIFIED'
+            : 'PENDING_REVIEW');
+
+  const storedAreaName =
+    stored?.exif_summary &&
+    typeof stored.exif_summary.area_name === 'string' &&
+    stored.exif_summary.area_name.trim()
+      ? stored.exif_summary.area_name.trim()
+      : null;
+  const coordsLabel = formatGeoLabel(ev.latitude, ev.longitude);
+  const formattedGeoLabel =
+    storedAreaName && coordsLabel
+      ? `${storedAreaName} · ${coordsLabel}`
+      : coordsLabel;
+
+  return {
+    verification_status: derivedStatus,
+    verdict:
+      stored?.verdict ??
+      (derivedStatus === 'VERIFIED'
+        ? 'AUTHENTIC'
+        : derivedStatus === 'SUSPICIOUS'
+          ? 'SUSPICIOUS'
+          : 'UNVERIFIED'),
+    confidence: stored?.confidence ?? (derivedStatus === 'VERIFIED' ? 90 : 50),
+    is_fake: false,
+    flags: Array.isArray(stored?.flags)
+      ? stored.flags
+      : dist !== null && dist > 500
+        ? ['GPS_SITE_MISMATCH']
+        : hasGps
+          ? []
+          : ['MISSING_GPS'],
+    reasons: Array.isArray(stored?.reasons)
+      ? stored.reasons
+      : dist !== null && dist > 500
+        ? [`Captured location is ${dist} m away from complaint location.`]
+        : hasGps
+          ? ['Live GPS coordinates and server upload timestamp recorded.']
+          : ['GPS coordinates unavailable; pending human review.'],
+    summary:
+      stored?.summary ??
+      (derivedStatus === 'VERIFIED'
+        ? 'Live camera capture and GPS coordinates verified.'
+        : derivedStatus === 'SUSPICIOUS'
+          ? 'Location or metadata mismatch flagged for officer review.'
+          : 'GPS coordinates unavailable; pending human review.'),
+    has_gps: hasGps,
+    area_name: storedAreaName,
+    geo_label: formattedGeoLabel,
+    gps_accuracy: ev.gps_accuracy,
+    distance_from_report_m: dist,
+    sha256_hash: stored?.sha256_hash ?? ev.image_hash,
+    perceptual_hash: stored?.perceptual_hash ?? null,
+    captured_at: ev.captured_at,
+    server_timestamp: stored?.server_timestamp ?? ev.created_at,
+    model: stored?.model ?? null,
+  };
+}
+
+type EvidenceRow = EvidenceGeoRow;
+
 interface AssignmentRow {
   id: string;
   complaint_id: string;
   assigned_at: string;
+  deadline_at?: string | null;
+}
+
+interface DepartmentHistoryRow {
+  id: string;
+  complaint_id: string;
+  previous_category: string | null;
+  new_category: string;
+  previous_department: string | null;
+  new_department: string | null;
+  previous_ward_id: string | null;
+  new_ward_id: string | null;
+  actor_role: string;
+  reason: string;
+  is_ai_auto: boolean;
+  created_at: string;
 }
 
 interface AiAssessmentRow {
@@ -204,7 +332,7 @@ export async function buildComplaintItems(
 
   const ids = complaints.map((c) => c.id);
 
-  const [evRes, assignRes, aiRes, citRes, decRes, reopenRes, authByEvId] = await Promise.all([
+  const [evRes, assignRes, aiRes, citRes, decRes, reopenRes, authByEvId, histRes] = await Promise.all([
     supabase
       .from('evidence')
       .select(
@@ -214,9 +342,10 @@ export async function buildComplaintItems(
       .order('created_at', { ascending: false }),
     supabase
       .from('assignments')
-      .select('id, complaint_id, assigned_at')
+      .select('id, complaint_id, assigned_at, deadline_at')
       .in('complaint_id', ids)
-      .order('assigned_at', { ascending: false }),
+      .order('assigned_at', { ascending: false })
+      .order('id', { ascending: false }),
     supabase
       .from('ai_assessments')
       .select(
@@ -240,6 +369,13 @@ export async function buildComplaintItems(
       .in('complaint_id', ids)
       .order('created_at', { ascending: false }),
     fetchAuthenticityForComplaints(supabase, ids),
+    supabase
+      .from('complaint_department_history')
+      .select(
+        'id, complaint_id, previous_category, new_category, previous_department, new_department, previous_ward_id, new_ward_id, actor_role, reason, is_ai_auto, created_at',
+      )
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
   ]);
 
   if (evRes.error) throw new Error(`evidence query failed: ${evRes.error.message}`);
@@ -298,6 +434,26 @@ export async function buildComplaintItems(
     if (!latestReopenByComplaint.has(row.complaint_id)) {
       latestReopenByComplaint.set(row.complaint_id, row);
     }
+  }
+
+  const historyByComplaint = new Map<string, DepartmentHistoryItem[]>();
+  for (const row of (histRes.data ?? []) as DepartmentHistoryRow[]) {
+    const list = historyByComplaint.get(row.complaint_id) ?? [];
+    list.push({
+      id: row.id,
+      complaint_id: row.complaint_id,
+      previous_category: row.previous_category,
+      new_category: row.new_category,
+      previous_department: row.previous_department,
+      new_department: row.new_department,
+      previous_ward_id: row.previous_ward_id,
+      new_ward_id: row.new_ward_id,
+      actor_role: row.actor_role,
+      reason: row.reason,
+      is_ai_auto: row.is_ai_auto,
+      created_at: row.created_at,
+    });
+    historyByComplaint.set(row.complaint_id, list);
   }
 
   // Collect all evidence paths needed for signing in a single batch call
@@ -411,81 +567,9 @@ export async function buildComplaintItems(
       roundDecision,
     );
 
-    const buildGeoItem = (
-      ev: EvidenceRow | undefined,
-      reportRef: EvidenceRow | undefined,
-    ): EvidenceAuthenticity | undefined => {
-      if (!ev) return undefined;
-      const stored: StoredAuthenticityRow | undefined = authByEvId.get(ev.id);
-      const hasGps = ev.latitude !== null && ev.longitude !== null;
-      const dist =
-        stored?.distance_from_report_m ??
-        (hasGps &&
-        reportRef &&
-        reportRef.id !== ev.id &&
-        reportRef.latitude !== null &&
-        reportRef.longitude !== null
-          ? haversineDistanceMeters(
-              reportRef.latitude,
-              reportRef.longitude,
-              ev.latitude!,
-              ev.longitude!,
-            )
-          : null);
-
-      const derivedStatus =
-        stored?.verification_status ??
-        (stored?.verdict === 'AUTHENTIC'
-          ? 'VERIFIED'
-          : stored?.verdict === 'SUSPICIOUS' || stored?.verdict === 'FAKE'
-            ? 'SUSPICIOUS'
-            : dist !== null && dist > 500
-              ? 'SUSPICIOUS'
-              : hasGps
-                ? 'VERIFIED'
-                : 'PENDING_REVIEW');
-
-      return {
-        verification_status: derivedStatus,
-        verdict: stored?.verdict ?? (derivedStatus === 'VERIFIED' ? 'AUTHENTIC' : derivedStatus === 'SUSPICIOUS' ? 'SUSPICIOUS' : 'UNVERIFIED'),
-        confidence: stored?.confidence ?? (derivedStatus === 'VERIFIED' ? 90 : 50),
-        is_fake: false,
-        flags: Array.isArray(stored?.flags)
-          ? stored.flags
-          : dist !== null && dist > 500
-            ? ['GPS_SITE_MISMATCH']
-            : hasGps
-              ? []
-              : ['MISSING_GPS'],
-        reasons: Array.isArray(stored?.reasons)
-          ? stored.reasons
-          : dist !== null && dist > 500
-            ? [`Captured location is ${dist} m away from complaint location.`]
-            : hasGps
-              ? ['Live GPS coordinates and server upload timestamp recorded.']
-              : ['GPS coordinates unavailable; pending human review.'],
-        summary:
-          stored?.summary ??
-          (derivedStatus === 'VERIFIED'
-            ? 'Live camera capture and GPS coordinates verified.'
-            : derivedStatus === 'SUSPICIOUS'
-              ? 'Location or metadata mismatch flagged for officer review.'
-              : 'GPS coordinates unavailable; pending human review.'),
-        has_gps: hasGps,
-        geo_label: formatGeoLabel(ev.latitude, ev.longitude),
-        gps_accuracy: ev.gps_accuracy,
-        distance_from_report_m: dist,
-        sha256_hash: stored?.sha256_hash ?? ev.image_hash,
-        perceptual_hash: stored?.perceptual_hash ?? null,
-        captured_at: ev.captured_at,
-        server_timestamp: stored?.server_timestamp ?? ev.created_at,
-        model: stored?.model ?? null,
-      };
-    };
-
-    const reportGeo = buildGeoItem(report, report);
-    const beforeGeo = buildGeoItem(newestBefore, report);
-    const afterGeo = buildGeoItem(newestAfter, report);
+    const reportGeo = buildEvidenceAuthenticityItem(report, report, authByEvId);
+    const beforeGeo = buildEvidenceAuthenticityItem(newestBefore, report, authByEvId);
+    const afterGeo = buildEvidenceAuthenticityItem(newestAfter, report, authByEvId);
     const geo_verification: GeoVerificationSummary | undefined =
       reportGeo || beforeGeo || afterGeo
         ? {
@@ -494,6 +578,14 @@ export async function buildComplaintItems(
             ...(afterGeo ? { after: afterGeo } : {}),
           }
         : undefined;
+
+    const latestAssign = latestAssignmentByComplaint.get(c.id);
+    const assignmentDeadline = latestAssign?.deadline_at ?? null;
+    const activeDeadline = assignmentDeadline ?? c.sla_deadline_at ?? null;
+    const isOverdue =
+      c.status !== 'VERIFIED_COMPLETE' &&
+      Boolean(activeDeadline && Date.parse(activeDeadline) < Date.now());
+    const deptHistory = historyByComplaint.get(c.id);
 
     return {
       id: c.id,
@@ -504,6 +596,19 @@ export async function buildComplaintItems(
       status: c.status,
       created_at: c.created_at,
       photo_url: report ? (signedUrls.get(report.image_path) ?? '') : '',
+      department: c.department ?? null,
+      ai_predicted_category: c.ai_predicted_category ?? null,
+      ai_category_confidence: c.ai_category_confidence ?? null,
+      ai_classification_reason: c.ai_classification_reason ?? null,
+      needs_manual_review: Boolean(c.needs_manual_review),
+      priority: c.priority ?? 'LOW',
+      vote_count: typeof c.vote_count === 'number' ? c.vote_count : 0,
+      last_voted_at: c.last_voted_at ?? null,
+      sla_deadline_at: c.sla_deadline_at ?? null,
+      resolved_at: c.resolved_at ?? null,
+      is_overdue: isOverdue,
+      assignment_deadline_at: assignmentDeadline,
+      ...(deptHistory ? { department_history: deptHistory } : {}),
       ...(latest_ai ? { latest_ai } : {}),
       ...(citizen_response ? { citizen_response } : {}),
       ...(latest_decision ? { latest_decision } : {}),

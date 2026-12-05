@@ -3,12 +3,17 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { ComplaintStatus } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
-import { analyzeEvidenceAuthenticity } from '../lib/forensics/analyzeEvidence';
+import {
+  analyzeEvidenceAuthenticity,
+  shouldEnforceAiVerification,
+} from '../lib/forensics/analyzeEvidence';
 import { computePerceptualHash } from '../lib/forensics/perceptualHash';
 import {
   findDuplicateImageMatches,
   saveEvidenceAuthenticity,
 } from '../lib/forensics/storeAuthenticity';
+import { compareEvidenceImages } from '../lib/gemini/compareImages';
+import { recalculateRatingsForComplaint } from '../lib/ratings/calculateRatings';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -81,7 +86,7 @@ evidenceRouter.post(
       // 1. Check complaint visibility via caller's RLS session (404 if not visible)
       const { data: complaint, error: compErr } = await supabase
         .from('complaints')
-        .select('id, status, category, latitude, longitude')
+        .select('id, status, category, description, latitude, longitude')
         .eq('id', complaint_id)
         .maybeSingle();
 
@@ -177,15 +182,16 @@ evidenceRouter.post(
           .eq('complaint_id', complaint_id)
           .eq('image_hash', image.sha256)
           .limit(1),
+        // Check BOTH prior complaints and prior evidence on the same complaint
+        // (prevents contractors from reusing citizen REPORT or their own BEFORE photo)
         findDuplicateImageMatches({
           sha256Hash: image.sha256,
           perceptualHash,
-          excludeComplaintId: complaint_id,
         }),
         evidence_type === 'AFTER'
           ? supabase
               .from('evidence')
-              .select('latitude, longitude')
+              .select('latitude, longitude, image_path')
               .eq('complaint_id', complaint_id)
               .eq('evidence_type', 'BEFORE')
               .order('created_at', { ascending: false })
@@ -203,6 +209,7 @@ evidenceRouter.post(
         sameCompDupRes.data && sameCompDupRes.data.length > 0,
       );
 
+      const enforceAi = shouldEnforceAiVerification(req.header('x-enforce-ai-verification'));
       const forensicsResult = await analyzeEvidenceAuthenticity({
         buffer: image.buffer,
         mimeType: image.mimeType,
@@ -227,10 +234,107 @@ evidenceRouter.post(
           typeof priorBeforeRes.data?.longitude === 'number'
             ? priorBeforeRes.data.longitude
             : null,
-        duplicateSha256Match: dupMatches.sha256Match,
+        duplicateSha256Match: duplicateSameComplaint || dupMatches.sha256Match,
         duplicatePerceptualMatchDistance: dupMatches.perceptualMatchDistance,
-        runAiAnalyzer: false,
+        runAiAnalyzer: enforceAi,
       });
+
+      if (enforceAi && forensicsResult.authenticity.is_fake) {
+        return res.status(422).json({
+          error: `${evidence_type} photo rejected by AI Fake-Image Detector: ${forensicsResult.authenticity.summary}`,
+          authenticity: forensicsResult.authenticity,
+        });
+      }
+
+      if (enforceAi && !forensicsResult.isCivicIssue) {
+        return res.status(422).json({
+          error:
+            'Please capture a valid civic issue photo (road, drainage, footpath, streetlight, or public infrastructure). Random, indoor, or unrelated photos are not accepted.',
+          authenticity: forensicsResult.authenticity,
+        });
+      }
+
+      if (enforceAi && evidence_type === 'AFTER') {
+        let refPath = priorBeforeRes.data?.image_path ?? null;
+        if (!refPath) {
+          const { data: reportRef } = await supabase
+            .from('evidence')
+            .select('image_path')
+            .eq('complaint_id', complaint_id)
+            .eq('evidence_type', 'REPORT')
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle();
+          refPath = reportRef?.image_path ?? null;
+        }
+
+        if (refPath) {
+          const { data: refBlob, error: refDownloadErr } = await admin.storage
+            .from('evidence')
+            .download(refPath);
+
+          if (refDownloadErr || !refBlob) {
+            return sendError(
+              res,
+              500,
+              'Could not load BEFORE reference image to verify AFTER completion site.',
+            );
+          }
+
+          const refBuffer = Buffer.from(await refBlob.arrayBuffer());
+          const refMime = refPath.toLowerCase().endsWith('.png')
+            ? 'image/png'
+            : refPath.toLowerCase().endsWith('.webp')
+              ? 'image/webp'
+              : refBlob.type && refBlob.type.startsWith('image/')
+                ? refBlob.type
+                : 'image/jpeg';
+
+          let siteCheck;
+          try {
+            siteCheck = await compareEvidenceImages({
+              beforeBytes: refBuffer,
+              beforeMimeType: refMime,
+              afterBytes: image.buffer,
+              afterMimeType: image.mimeType,
+              category: complaint.category,
+              description: complaint.description ?? '',
+            });
+          } catch (cmpErr) {
+            const msg = cmpErr instanceof Error ? cmpErr.message : String(cmpErr);
+            if (/503|429|UNAVAILABLE|fetch failed/i.test(msg)) {
+              await new Promise((r) => setTimeout(r, 800));
+              siteCheck = await compareEvidenceImages({
+                beforeBytes: refBuffer,
+                beforeMimeType: refMime,
+                afterBytes: image.buffer,
+                afterMimeType: image.mimeType,
+                category: complaint.category,
+                description: complaint.description ?? '',
+              });
+            } else {
+              throw cmpErr;
+            }
+          }
+
+          if (siteCheck.result.same_location_confidence === 'LOW') {
+            return res.status(422).json({
+              error: `AFTER photo rejected: uploaded image does not match the BEFORE repair location or scene (${siteCheck.result.reason}). Please upload a photo from the same spot.`,
+              authenticity: {
+                ...forensicsResult.authenticity,
+                verification_status: 'SUSPICIOUS',
+                verdict: 'SUSPICIOUS',
+                flags: Array.from(
+                  new Set([
+                    ...forensicsResult.authenticity.flags,
+                    'SCENE_MISMATCH_BEFORE_AFTER',
+                  ]),
+                ),
+              },
+            });
+          }
+        }
+      }
 
       const warnings: string[] = [];
       if (duplicateSameComplaint) {
@@ -374,6 +478,12 @@ evidenceRouter.post(
           transition.statusCode === 404 ? 404 : transition.statusCode === 409 ? 409 : 500,
           transition.error,
         );
+      }
+
+      if (evidence_type === 'AFTER') {
+        await recalculateRatingsForComplaint(complaint_id).catch((err) => {
+          console.warn('[evidence/post] Rating refresh failed:', err);
+        });
       }
 
       return res.status(201).json({

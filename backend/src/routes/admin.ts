@@ -11,11 +11,18 @@ const userIdParamSchema = z.string().uuid('Invalid user id');
 const updateRoleBodySchema = AdminAssignRoleInputSchema.omit({ user_id: true });
 const createWardBodySchema = z.object({
   name: z.string().trim().min(2, 'Ward name is required').max(120),
+  center_lat: z.number().finite().min(-90).max(90).nullable().optional(),
+  center_lng: z.number().finite().min(-180).max(180).nullable().optional(),
+  radius_m: z.number().finite().positive().max(100_000).nullable().optional(),
+  keywords: z.array(z.string().trim().min(1)).max(30).optional(),
+  boundary_geojson: z.unknown().nullable().optional(),
 });
+
+const updateWardBodySchema = createWardBodySchema.partial();
 
 /**
  * POST /api/admin/wards
- * Allows an authorized ADMIN to create a municipal ward.
+ * Allows an authorized ADMIN to create a municipal ward with optional geo-boundaries.
  */
 adminRouter.post(
   '/admin/wards',
@@ -29,10 +36,19 @@ adminRouter.post(
 
     try {
       const admin = getSupabaseAdminClient();
+      const { name, center_lat, center_lng, radius_m, keywords, boundary_geojson } =
+        bodyCheck.data;
       const { data: ward, error } = await admin
         .from('wards')
-        .insert({ name: bodyCheck.data.name })
-        .select('id, name')
+        .insert({
+          name,
+          ...(center_lat !== undefined ? { center_lat } : {}),
+          ...(center_lng !== undefined ? { center_lng } : {}),
+          ...(radius_m !== undefined ? { radius_m } : {}),
+          ...(keywords !== undefined ? { keywords } : {}),
+          ...(boundary_geojson !== undefined ? { boundary_geojson } : {}),
+        })
+        .select('id, name, center_lat, center_lng, radius_m, keywords')
         .single();
 
       if (error) {
@@ -52,6 +68,44 @@ adminRouter.post(
 );
 
 /**
+ * PATCH /api/admin/wards/:id
+ * Allows ADMIN to configure geo-boundary centroid, radius, keywords, or GeoJSON for a ward.
+ */
+adminRouter.patch(
+  '/admin/wards/:id',
+  requireAuth,
+  requireRole(['ADMIN']),
+  async (req: Request, res: Response) => {
+    const idCheck = parseWithSchema(userIdParamSchema, req.params.id);
+    if (!idCheck.ok) {
+      return sendError(res, 400, 'Invalid ward id');
+    }
+    const bodyCheck = parseWithSchema(updateWardBodySchema, req.body);
+    if (!bodyCheck.ok) {
+      return sendError(res, 400, bodyCheck.message);
+    }
+
+    try {
+      const admin = getSupabaseAdminClient();
+      const { data: ward, error } = await admin
+        .from('wards')
+        .update(bodyCheck.data)
+        .eq('id', idCheck.data)
+        .select('id, name, center_lat, center_lng, radius_m, keywords')
+        .single();
+
+      if (error || !ward) {
+        return sendError(res, 404, 'Ward not found or could not be updated');
+      }
+      return res.status(200).json({ ward });
+    } catch (err) {
+      console.error('[admin/wards/patch] Unexpected error:', err);
+      return sendError(res, 500, 'Failed to update ward');
+    }
+  },
+);
+
+/**
  * GET /api/admin/users
  * Lists all NagarPramaan user profiles for authorized administrators so they
  * can review and assign CONTRACTOR, OFFICER, or ADMIN roles.
@@ -64,7 +118,7 @@ adminRouter.get(
     try {
       const { data, error } = await req.auth!.supabase
         .from('profiles')
-        .select('id, email, full_name, avatar_url, role, ward_id, approved, created_at, updated_at')
+        .select('id, email, full_name, avatar_url, role, ward_id, department, approved, created_at, updated_at')
         .order('created_at', { ascending: false });
 
       if (error) {

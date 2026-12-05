@@ -30,6 +30,11 @@ import {
   GetComplaintsResponseSchema,
   type GetContractorJobsResponse,
   GetContractorJobsResponseSchema,
+  type GetNearbyComplaintsResponse,
+  GetNearbyComplaintsResponseSchema,
+  type GetRatingsResponse,
+  GetRatingsResponseSchema,
+  type OfficerClassificationCorrectionInput,
   type OfficerDecisionPayload,
   type OfficerDecisionResult,
   OfficerDecisionResultSchema,
@@ -38,6 +43,8 @@ import {
   ReopenResultSchema,
   type UploadEvidenceResponse,
   UploadEvidenceResponseSchema,
+  type VoteResponse,
+  VoteResponseSchema,
 } from "@/lib/client/contract";
 
 export class ApiError extends Error {
@@ -411,6 +418,10 @@ export async function getDashboard(wardId?: string): Promise<DashboardData> {
 const WardOptionSchema = z.object({
   id: z.string(),
   name: z.string(),
+  center_lat: z.number().nullable().optional(),
+  center_lng: z.number().nullable().optional(),
+  radius_m: z.number().nullable().optional(),
+  keywords: z.array(z.string()).optional(),
 });
 
 const AdminUserSchema = z.object({
@@ -469,16 +480,50 @@ export async function updateAdminUserRole(
   return res.profile;
 }
 
-export async function createAdminWard(name: string): Promise<WardRecord> {
+export async function createAdminWard(
+  input:
+    | string
+    | {
+        name: string;
+        center_lat?: number | null;
+        center_lng?: number | null;
+        radius_m?: number | null;
+        keywords?: string[];
+      },
+): Promise<WardRecord> {
+  const payload = typeof input === "string" ? { name: input } : input;
   const res = await fetchJson(
     "/api/admin/wards",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(payload),
     },
     z.object({ ward: WardOptionSchema }),
     "POST /api/admin/wards",
+  );
+  return res.ward;
+}
+
+export async function updateAdminWard(
+  wardId: string,
+  payload: {
+    name?: string;
+    center_lat?: number | null;
+    center_lng?: number | null;
+    radius_m?: number | null;
+    keywords?: string[];
+  },
+): Promise<WardRecord> {
+  const res = await fetchJson(
+    `/api/admin/wards/${encodeURIComponent(wardId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    z.object({ ward: WardOptionSchema }),
+    "PATCH /api/admin/wards/:id",
   );
   return res.ward;
 }
@@ -527,4 +572,84 @@ export async function scanImageAuthenticity(
     "POST /api/ai/verify-photo (scan)",
   );
   return res.authenticity;
+}
+
+export async function getNearbyComplaints(opts?: {
+  wardId?: string;
+  lat?: number;
+  lng?: number;
+}): Promise<GetNearbyComplaintsResponse> {
+  const params = new URLSearchParams();
+  if (opts?.wardId) params.set("ward_id", opts.wardId);
+  if (typeof opts?.lat === "number" && typeof opts?.lng === "number") {
+    params.set("lat", String(opts.lat));
+    params.set("lng", String(opts.lng));
+  }
+  const qs = params.toString();
+  return fetchJson(
+    `/api/complaints/nearby${qs ? `?${qs}` : ""}`,
+    { method: "GET" },
+    GetNearbyComplaintsResponseSchema,
+    "GET /api/complaints/nearby",
+  );
+}
+
+export async function voteOnComplaint(complaintId: string): Promise<VoteResponse> {
+  return fetchJson(
+    `/api/complaints/${encodeURIComponent(complaintId)}/vote`,
+    { method: "POST" },
+    VoteResponseSchema,
+    "POST /api/complaints/:id/vote",
+  );
+}
+
+export async function getRatings(opts?: {
+  wardId?: string;
+  contractorId?: string;
+}): Promise<GetRatingsResponse> {
+  const params = new URLSearchParams();
+  if (opts?.wardId) params.set("ward_id", opts.wardId);
+  if (opts?.contractorId) params.set("contractor_id", opts.contractorId);
+  const qs = params.toString();
+  return fetchJson(
+    `/api/ratings${qs ? `?${qs}` : ""}`,
+    { method: "GET" },
+    GetRatingsResponseSchema,
+    "GET /api/ratings",
+  );
+}
+
+export async function correctComplaintClassification(
+  input: OfficerClassificationCorrectionInput,
+): Promise<{
+  id: string;
+  category: string;
+  department: string;
+  ward_id: string;
+  needs_manual_review: boolean;
+}> {
+  const res = await fetchJson(
+    `/api/complaints/${encodeURIComponent(input.complaint_id)}/classification`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        category: input.category,
+        department: input.department,
+        ...(input.ward_id ? { ward_id: input.ward_id } : {}),
+        reason: input.reason,
+      }),
+    },
+    z.object({
+      complaint: z.object({
+        id: z.string(),
+        category: z.string(),
+        department: z.string(),
+        ward_id: z.string(),
+        needs_manual_review: z.boolean(),
+      }),
+    }),
+    "PATCH /api/complaints/:id/classification",
+  );
+  return res.complaint;
 }

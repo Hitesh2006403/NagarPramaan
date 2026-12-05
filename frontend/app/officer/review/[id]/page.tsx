@@ -9,19 +9,28 @@ import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { useToast } from "@/components/shared/Toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  correctComplaintClassification,
   getComplaintById,
   reopenComplaint,
   runAiCompare,
   submitOfficerDecision,
   verifyComplaintPhotos,
 } from "@/lib/client/api";
-import { type OfficerDecision } from "@/lib/client/contract";
+import {
+  COMPLAINT_CATEGORIES,
+  DEPARTMENT_LABELS,
+  DEPARTMENTS,
+  type ComplaintCategory,
+  type Department,
+  type OfficerDecision,
+} from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
 import { useOnlineStatus } from "@/lib/client/use-online";
 import { useWards } from "@/lib/client/use-wards";
@@ -59,7 +68,7 @@ export default function OfficerReviewPage() {
   const id = params?.id ?? "";
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
-  const { getWardName } = useWards();
+  const { wards, getWardName } = useWards();
 
   const { data, error, isLoading, mutate } = useSWR(
     id ? ["complaints.detail", id] : null,
@@ -86,11 +95,62 @@ export default function OfficerReviewPage() {
   const [reopenDraft, setReopenDraft] = React.useState("");
   const [reopening, setReopening] = React.useState(false);
 
+  const [corrCat, setCorrCat] = React.useState<ComplaintCategory>("ROAD");
+  const [corrDept, setCorrDept] = React.useState<Department>("PWD");
+  const [corrWard, setCorrWard] = React.useState("");
+  const [corrReason, setCorrReason] = React.useState("");
+  const [savingCorr, setSavingCorr] = React.useState(false);
+
   React.useEffect(() => {
     if (data?.latest_decision?.reason && !reopenDraft) {
       setReopenDraft(data.latest_decision.reason);
     }
   }, [data?.latest_decision?.reason, reopenDraft]);
+
+  const dataId = data?.id;
+  const dataCategory = data?.category;
+  const dataDepartment = data?.department;
+  const dataWardId = data?.ward_id;
+
+  React.useEffect(() => {
+    if (!dataId || !dataCategory) return;
+    const catUpper = dataCategory.toUpperCase();
+    if (COMPLAINT_CATEGORIES.includes(catUpper as ComplaintCategory)) {
+      setCorrCat(catUpper as ComplaintCategory);
+    }
+    if (dataDepartment) {
+      setCorrDept(dataDepartment);
+    }
+    if (dataWardId) {
+      setCorrWard(dataWardId);
+    }
+  }, [dataId, dataCategory, dataDepartment, dataWardId]);
+
+  const handleCorrectClassification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data || !corrReason.trim()) return;
+    setSavingCorr(true);
+    try {
+      await correctComplaintClassification({
+        complaint_id: data.id,
+        category: corrCat,
+        department: corrDept,
+        ward_id: corrWard || undefined,
+        reason: corrReason.trim(),
+      });
+      setCorrReason("");
+      showToast({ title: "Classification & department updated", tone: "success" });
+      await mutate();
+    } catch (err) {
+      showToast({
+        title: "Failed to update classification",
+        description: err instanceof Error ? err.message : "Update failed.",
+        tone: "error",
+      });
+    } finally {
+      setSavingCorr(false);
+    }
+  };
 
   const handleRunAi = async () => {
     if (!data) return;
@@ -243,6 +303,7 @@ export default function OfficerReviewPage() {
       </Link>
 
       <PageHeader
+        eyebrow="Ward Officer Inspection Desk"
         title={data.title}
         description={`${formatComplaintId(data.id)} · ${data.category} · ${getWardName(data.ward_id)}`}
         badge={<StatusChip status={data.status} />}
@@ -253,15 +314,118 @@ export default function OfficerReviewPage() {
         <div className="space-y-5 lg:col-span-7">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Complaint Details</CardTitle>
+              <CardTitle className="text-base">Complaint Details & AI Routing</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm text-foreground-secondary">
+              <div className="flex flex-wrap items-center gap-2">
+                <DepartmentBadge
+                  department={data.department}
+                  needsManualReview={data.needs_manual_review}
+                />
+                <PriorityChip priority={data.priority} voteCount={data.vote_count} />
+                {data.is_overdue ? (
+                  <span className="rounded-full border border-status-red-border bg-status-red-bg px-2.5 py-0.5 text-[11px] font-bold text-status-red-fg">
+                    OVERDUE
+                  </span>
+                ) : null}
+              </div>
               <p className="leading-relaxed text-foreground">
                 {data.description}
               </p>
+              {data.ai_classification_reason ? (
+                <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-foreground-secondary">
+                  AI Triage ({data.ai_category_confidence ?? "—"}% confidence): {data.ai_classification_reason}
+                </p>
+              ) : null}
               <p className="text-xs text-foreground-muted">
                 Filed {formatTimestamp(data.created_at)}
               </p>
+            </CardContent>
+          </Card>
+
+          {/* Officer classification & department correction form */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">
+                Correct Category, Department or Ward
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCorrectClassification} className="space-y-3">
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <select
+                    aria-label="Correct issue category"
+                    value={corrCat}
+                    onChange={(e) => setCorrCat(e.target.value as ComplaintCategory)}
+                    className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground"
+                  >
+                    {COMPLAINT_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Correct assigned department"
+                    value={corrDept}
+                    onChange={(e) => setCorrDept(e.target.value as Department)}
+                    className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground"
+                  >
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {DEPARTMENT_LABELS[d]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Correct assigned ward"
+                    value={corrWard}
+                    onChange={(e) => setCorrWard(e.target.value)}
+                    className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground"
+                  >
+                    {wards.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={corrReason}
+                    onChange={(e) => setCorrReason(e.target.value)}
+                    placeholder="Reason for correcting AI classification/department..."
+                    className="h-10 flex-1 rounded-xl border border-border-strong bg-surface px-3 text-xs text-foreground"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={savingCorr || !corrReason.trim()}
+                    className="h-10 bg-[#0F766E] text-white hover:bg-[#115E59]"
+                  >
+                    {savingCorr ? "Saving..." : "Save Routing"}
+                  </Button>
+                </div>
+
+                {data.department_history && data.department_history.length > 0 ? (
+                  <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
+                      Routing & Assignment History
+                    </p>
+                    <ul className="space-y-1 text-xs text-foreground-secondary">
+                      {data.department_history.map((h) => (
+                        <li key={h.id} className="rounded bg-muted/40 px-2.5 py-1.5">
+                          <span className="font-semibold text-foreground">
+                            {h.new_category} → {h.new_department ?? "—"}
+                          </span>{" "}
+                          ({h.actor_role}) · {h.reason} · {formatTimestamp(h.created_at)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </form>
             </CardContent>
           </Card>
 
@@ -288,12 +452,18 @@ export default function OfficerReviewPage() {
                       onClick={() => setLightboxUrl(photo)}
                       className="group relative overflow-hidden rounded-xl border border-border bg-muted text-left cursor-pointer"
                     >
-                      <img
-                        src={photo.url}
-                        alt={photo.label}
-                        onError={() => void mutate()}
-                        className="h-60 w-full object-cover"
-                      />
+                      {photo.url ? (
+                        <img
+                          src={photo.url}
+                          alt={photo.label}
+                          onError={() => void mutate()}
+                          className="h-60 w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-60 w-full items-center justify-center text-xs text-foreground-muted">
+                          Photo unavailable
+                        </div>
+                      )}
                       <span className="flex items-center justify-between bg-surface px-3 py-2 text-xs font-semibold text-foreground">
                         {photo.label}
                         <Maximize2
@@ -316,12 +486,18 @@ export default function OfficerReviewPage() {
                     }
                     className="block w-full overflow-hidden rounded-xl border border-border bg-muted text-left cursor-pointer"
                   >
-                    <img
-                      src={data.photo_url}
-                      alt="Reported problem"
-                      onError={() => void mutate()}
-                      className="max-h-72 w-full object-cover"
-                    />
+                    {data.photo_url ? (
+                      <img
+                        src={data.photo_url}
+                        alt="Reported problem"
+                        onError={() => void mutate()}
+                        className="max-h-72 w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-48 w-full items-center justify-center text-xs text-foreground-muted">
+                        Photo unavailable
+                      </div>
+                    )}
                   </button>
                   <p className="text-xs text-foreground-secondary">
                     Comparison before/after photos will appear after the AI check
@@ -441,9 +617,9 @@ export default function OfficerReviewPage() {
           ) : null}
 
           {/* Officer decision form */}
-          <Card>
+          <Card className="border-t-4 border-t-[#0F766E]">
             <CardHeader>
-              <CardTitle className="text-base">Officer Decision</CardTitle>
+              <CardTitle className="text-base">Officer Decision Console</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -453,7 +629,7 @@ export default function OfficerReviewPage() {
                     className={cn(
                       "flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors",
                       decision === opt.value
-                        ? "border-primary bg-primary-soft/50"
+                        ? "border-[#0F766E] bg-[#F0FDFA]/60"
                         : "border-border bg-surface hover:bg-muted/50",
                     )}
                   >
@@ -465,7 +641,7 @@ export default function OfficerReviewPage() {
                         setDecision(opt.value);
                         setConfirmVerify(false);
                       }}
-                      className="mt-1 accent-primary"
+                      className="mt-1 accent-[#0F766E]"
                     />
                     <div>
                       <span className="block text-sm font-semibold text-foreground">
@@ -482,9 +658,9 @@ export default function OfficerReviewPage() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="officer-reason"
-                  className="block text-xs font-medium text-foreground"
+                  className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                 >
-                  Reason (required — recorded in the audit log)
+                  Decision reason (recorded in audit log)
                 </label>
                 <textarea
                   id="officer-reason"
@@ -492,7 +668,7 @@ export default function OfficerReviewPage() {
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="Explain the evidence supporting this decision..."
-                  className="w-full rounded-xl border border-border-strong bg-surface p-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                  className="w-full rounded-xl border border-border-strong bg-surface p-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-[#0F766E]"
                 />
               </div>
 
@@ -534,7 +710,7 @@ export default function OfficerReviewPage() {
                       void executeDecision();
                     }
                   }}
-                  className="w-full"
+                  className="w-full bg-[#0F766E] text-white hover:bg-[#115E59]"
                 >
                   {submitting ? "Saving..." : "Submit decision"}
                 </Button>

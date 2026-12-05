@@ -285,6 +285,11 @@ export function useSession(): SessionState {
     };
   }, [sync]);
 
+  const refreshProfile = React.useCallback(async () => {
+    await sync();
+    notifySessionChange();
+  }, [sync]);
+
   const signInAsMockRole = React.useCallback((nextRole: Role) => {
     if (typeof window !== "undefined") {
       window.sessionStorage.setItem(MOCK_ROLE_KEY, nextRole);
@@ -414,17 +419,7 @@ export function useSession(): SessionState {
     if (!USE_MOCKS_MASTER) {
       try {
         const supabase = getSupabaseBrowserClient();
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
-        if (token) {
-          await fetch("/api/auth/logout", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          });
-        }
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "global" });
       } catch {
         // Ensure local state still clears cleanly
       }
@@ -444,7 +439,7 @@ export function useSession(): SessionState {
     provider,
     isLoading,
     isSignedOut: !isLoading && role === null,
-    refreshProfile: sync,
+    refreshProfile,
     signInWithPassword,
     signUpWithPassword,
     signInWithGoogle,

@@ -273,12 +273,12 @@ export async function runDeterministicForensics(
     }
   }
 
-  // 5. Client capture_at vs trusted server upload timestamp clock skew (> 15 min)
+  // 5. Client capture_at vs trusted server upload timestamp clock skew (> 5 min)
   const capMs = Date.parse(input.capturedAtIso);
   const srvMs = Date.parse(input.serverTimestampIso);
   if (Number.isFinite(capMs) && Number.isFinite(srvMs)) {
     const skewMinutes = Math.abs(srvMs - capMs) / 60_000;
-    if (skewMinutes > 15) {
+    if (skewMinutes > 5) {
       flags.push('TIMESTAMP_SKEW');
       reasons.push(
         `Reported capture timestamp differs from trusted server upload time by ${Math.round(skewMinutes)} minutes.`,

@@ -2,17 +2,24 @@ import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { CreateComplaintInputSchema } from '../../types/api';
+import type { ComplaintCategory } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
 import {
   buildComplaintItems,
   type ComplaintRow,
 } from '../lib/complaints/buildComplaintItems';
-import { analyzeEvidenceAuthenticity } from '../lib/forensics/analyzeEvidence';
+import {
+  analyzeEvidenceAuthenticity,
+  shouldEnforceAiVerification,
+} from '../lib/forensics/analyzeEvidence';
 import { computePerceptualHash } from '../lib/forensics/perceptualHash';
 import {
   findDuplicateImageMatches,
   saveEvidenceAuthenticity,
 } from '../lib/forensics/storeAuthenticity';
+import { classifyComplaintIssue } from '../lib/gemini/classifyIssue';
+import { resolveDepartmentFromCategory } from '../lib/routing/departmentMapper';
+import { resolveWardFromLocation } from '../lib/routing/wardResolver';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -65,23 +72,81 @@ complaintsRouter.post(
         perceptualHash,
       });
 
-      const forensicsResult = await analyzeEvidenceAuthenticity({
-        buffer: image.buffer,
-        mimeType: image.mimeType,
-        evidenceType: 'REPORT',
-        category: input.category,
-        sha256Hash: image.sha256,
-        perceptualHash,
-        submittedLat,
-        submittedLng,
-        submittedAccuracy,
-        capturedAtIso,
-        serverTimestampIso,
-        captureSource: input.capture_source ?? null,
-        duplicateSha256Match: dupMatches.sha256Match,
-        duplicatePerceptualMatchDistance: dupMatches.perceptualMatchDistance,
-        runAiAnalyzer: false,
+      const enforceAi = shouldEnforceAiVerification(req.header('x-enforce-ai-verification'));
+      const wantsAiClassify = enforceAi || req.body?.ai_classify === 'true';
+      const rawCat = (
+        input.category && input.category !== 'AUTO' ? input.category : undefined
+      ) as ComplaintCategory | undefined;
+
+      const [forensicsResult, classificationResult] = await Promise.all([
+        analyzeEvidenceAuthenticity({
+          buffer: image.buffer,
+          mimeType: image.mimeType,
+          evidenceType: 'REPORT',
+          category: rawCat,
+          sha256Hash: image.sha256,
+          perceptualHash,
+          submittedLat,
+          submittedLng,
+          submittedAccuracy,
+          capturedAtIso,
+          serverTimestampIso,
+          captureSource: input.capture_source ?? null,
+          duplicateSha256Match: dupMatches.sha256Match,
+          duplicatePerceptualMatchDistance: dupMatches.perceptualMatchDistance,
+          runAiAnalyzer: enforceAi,
+        }),
+        classifyComplaintIssue({
+          imageBytes: image.buffer,
+          mimeType: image.mimeType,
+          title: input.title,
+          description: input.description,
+          fallbackCategory: rawCat,
+          useAi: wantsAiClassify,
+        }),
+      ]);
+
+      if (enforceAi && forensicsResult.authenticity.is_fake) {
+        return res.status(422).json({
+          error: `Photo rejected by AI Fake-Image Detector: ${forensicsResult.authenticity.summary}`,
+          authenticity: forensicsResult.authenticity,
+        });
+      }
+
+      if (enforceAi && !forensicsResult.isCivicIssue) {
+        return res.status(422).json({
+          error:
+            'Please capture a valid civic issue photo (road, drainage, footpath, streetlight, or public infrastructure). Random, indoor, or unrelated photos are not accepted.',
+          authenticity: forensicsResult.authenticity,
+        });
+      }
+
+      // Resolve ward via boundary polygon / centroid radius / keyword / fallback
+      const wardResolution = await resolveWardFromLocation({
+        latitude: submittedLat,
+        longitude: submittedLng,
+        areaName: forensicsResult.authenticity.area_name ?? null,
+        providedWardId: input.ward_id ?? null,
       });
+
+      const deptResolution = resolveDepartmentFromCategory({
+        category: classificationResult.category,
+        confidence: classificationResult.confidence,
+        wardUncertain: wardResolution.uncertain,
+      });
+
+      const effectiveCategory =
+        classificationResult.category !== 'UNCERTAIN' &&
+        classificationResult.confidence >= 60
+          ? classificationResult.category
+          : rawCat ?? 'FOOTPATH';
+
+      const aiPredictedCategory =
+        classificationResult.category !== 'UNCERTAIN'
+          ? classificationResult.category
+          : null;
+
+      const slaDeadlineIso = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 
       // 1. Insert complaint through caller's RLS session
       const { data: complaint, error: insertErr } = await supabase
@@ -90,13 +155,21 @@ complaintsRouter.post(
           citizen_id: user.id,
           title: input.title,
           description: input.description,
-          category: input.category,
-          ward_id: input.ward_id,
+          category: effectiveCategory,
+          ward_id: wardResolution.wardId,
           latitude: submittedLat,
           longitude: submittedLng,
           status: 'SUBMITTED',
+          department: deptResolution.department,
+          ai_predicted_category: aiPredictedCategory,
+          ai_category_confidence: Math.round(classificationResult.confidence),
+          ai_classification_reason: `${classificationResult.reason} ${wardResolution.reason}`.trim(),
+          needs_manual_review: deptResolution.needsManualReview,
+          priority: 'LOW',
+          vote_count: 0,
+          sla_deadline_at: slaDeadlineIso,
         })
-        .select('id, status')
+        .select('id, status, category, department, ward_id, needs_manual_review, priority, vote_count')
         .single();
 
       if (insertErr || !complaint) {
@@ -160,6 +233,21 @@ complaintsRouter.post(
         throw new Error(`Consent record insert failed: ${consentErr.message}`);
       }
 
+      const admin = getSupabaseAdminClient();
+      await admin.from('complaint_department_history').insert({
+        complaint_id: complaint.id,
+        previous_category: null,
+        new_category: effectiveCategory,
+        previous_department: null,
+        new_department: deptResolution.department,
+        previous_ward_id: null,
+        new_ward_id: wardResolution.wardId,
+        changed_by: user.id,
+        actor_role: 'SYSTEM',
+        reason: `${deptResolution.reason} (${wardResolution.reason})`,
+        is_ai_auto: wantsAiClassify,
+      });
+
       // 4. Record initial audit event without changing status
       const transition = await applyTransition({
         complaintId: complaint.id,
@@ -167,8 +255,12 @@ complaintsRouter.post(
         steps: [{ action: 'COMPLAINT_SUBMITTED' }],
         actor: { id: user.id, role: profile.role },
         details: {
-          category: input.category,
-          ward_id: input.ward_id,
+          category: effectiveCategory,
+          department: deptResolution.department,
+          ward_id: wardResolution.wardId,
+          ward_match_source: wardResolution.matchSource,
+          needs_manual_review: deptResolution.needsManualReview,
+          ai_confidence: classificationResult.confidence,
           image_hash: image.sha256,
           perceptual_hash: perceptualHash,
           server_timestamp: serverTimestampIso,
@@ -186,6 +278,12 @@ complaintsRouter.post(
       return res.status(201).json({
         id: complaint.id,
         status: 'SUBMITTED' as const,
+        category: complaint.category,
+        department: complaint.department,
+        ward_id: complaint.ward_id,
+        needs_manual_review: complaint.needs_manual_review,
+        priority: complaint.priority,
+        vote_count: complaint.vote_count,
         authenticity: forensicsResult.authenticity,
       });
     } catch (err) {
@@ -227,7 +325,9 @@ complaintsRouter.get(
 
         const { data, error } = await supabase
           .from('complaints')
-          .select('id, title, description, category, ward_id, status, created_at')
+          .select(
+            'id, title, description, category, ward_id, status, created_at, department, ai_predicted_category, ai_category_confidence, ai_classification_reason, needs_manual_review, priority, vote_count, last_voted_at, sla_deadline_at, resolved_at',
+          )
           .eq('id', validId.data)
           .maybeSingle();
 
@@ -246,7 +346,9 @@ complaintsRouter.get(
 
       const { data, error } = await supabase
         .from('complaints')
-        .select('id, title, description, category, ward_id, status, created_at')
+        .select(
+          'id, title, description, category, ward_id, status, created_at, department, ai_predicted_category, ai_category_confidence, ai_classification_reason, needs_manual_review, priority, vote_count, last_voted_at, sla_deadline_at, resolved_at',
+        )
         .order('created_at', { ascending: false });
 
       if (error) {

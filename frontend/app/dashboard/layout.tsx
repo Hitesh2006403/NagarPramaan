@@ -7,7 +7,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AppShell expectedRole="ADMIN">
+    <AppShell expectedRole="OFFICER">
       <RoleGuard allowedRoles={["OFFICER", "ADMIN"]}>{children}</RoleGuard>
     </AppShell>
   );

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 export interface PageHeaderProps {
   title: string;
   description?: string;
+  eyebrow?: string;
   badge?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
@@ -12,6 +13,7 @@ export interface PageHeaderProps {
 export function PageHeader({
   title,
   description,
+  eyebrow,
   badge,
   actions,
   className,
@@ -19,13 +21,18 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-end sm:justify-between",
         className,
       )}
     >
       <div className="space-y-1">
+        {eyebrow ? (
+          <p className="text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
+            {eyebrow}
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-[28px]">
             {title}
           </h1>
           {badge}

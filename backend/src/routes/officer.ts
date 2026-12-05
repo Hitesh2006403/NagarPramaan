@@ -1,11 +1,14 @@
+import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  OfficerClassificationCorrectionInputSchema,
   OfficerDecisionPayloadSchema,
   ReopenPayloadSchema,
 } from '../../types/api';
 import type { ComplaintStatus, OfficerDecision } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
+import { recalculateRatingsForComplaint } from '../lib/ratings/calculateRatings';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
 import { getSupabaseAdminClient } from '../lib/supabase/admin';
 import { parseWithSchema, sendError } from '../lib/validation/http';
@@ -122,6 +125,19 @@ officerRouter.post(
           transition.error,
         );
       }
+
+      if (decision === 'VERIFIED_COMPLETE') {
+        const admin = getSupabaseAdminClient();
+        await admin
+          .from('complaints')
+          .update({ resolved_at: new Date().toISOString() })
+          .eq('id', complaint_id);
+      }
+
+      // Refresh separate Ward & Contractor performance ratings automatically
+      await recalculateRatingsForComplaint(complaint_id).catch((err) => {
+        console.warn('[officer-decision] Rating refresh failed:', err);
+      });
 
       return res.status(201).json({
         id: decisionRow.id,
@@ -240,10 +256,104 @@ officerRouter.post(
         );
       }
 
+      await recalculateRatingsForComplaint(complaint_id).catch((err) => {
+        console.warn('[reopen] Rating refresh failed:', err);
+      });
+
       return res.status(200).json({ status: 'REASSIGNED' as const });
     } catch (err) {
       console.error('[reopen] Unexpected error:', err);
       return sendError(res, 500, 'Failed to reopen complaint');
+    }
+  },
+);
+
+/**
+ * PATCH /api/complaints/:id/classification (OFFICER or ADMIN)
+ * Allows an authorized officer/admin to correct an AI classification,
+ * department assignment, or ward, keeping immutable history and audit logs.
+ */
+officerRouter.patch(
+  '/complaints/:id/classification',
+  requireAuth,
+  requireRole(['OFFICER', 'ADMIN']),
+  async (req: Request, res: Response) => {
+    const parsed = parseWithSchema(OfficerClassificationCorrectionInputSchema, {
+      ...req.body,
+      complaint_id: req.params.id,
+    });
+    if (!parsed.ok) {
+      return sendError(res, 400, parsed.message);
+    }
+
+    const { complaint_id, category, department, ward_id, reason } = parsed.data;
+    const { supabase, user, profile } = req.auth!;
+    const admin = getSupabaseAdminClient();
+
+    try {
+      // For OFFICER, enforce ward visibility via caller's RLS session first; ADMIN may edit any
+      const lookupClient = profile.role === 'ADMIN' ? admin : supabase;
+      const { data: existing, error: findErr } = await lookupClient
+        .from('complaints')
+        .select('id, category, department, ward_id')
+        .eq('id', complaint_id)
+        .maybeSingle();
+
+      if (findErr) {
+        return sendError(res, 500, 'Failed to load complaint');
+      }
+      if (!existing) {
+        return sendError(res, 404, 'Complaint not found');
+      }
+
+      const targetWardId = ward_id ?? existing.ward_id;
+      const { data: updated, error: updateErr } = await admin
+        .from('complaints')
+        .update({
+          category,
+          department,
+          ward_id: targetWardId,
+          needs_manual_review: department === 'MANUAL_REVIEW',
+        })
+        .eq('id', complaint_id)
+        .select('id, category, department, ward_id, needs_manual_review')
+        .single();
+
+      if (updateErr || !updated) {
+        return sendError(res, 400, 'Failed to update classification (check ward_id)');
+      }
+
+      await admin.from('complaint_department_history').insert({
+        complaint_id,
+        previous_category: existing.category,
+        new_category: category,
+        previous_department: existing.department ?? null,
+        new_department: department,
+        previous_ward_id: existing.ward_id,
+        new_ward_id: targetWardId,
+        changed_by: user.id,
+        actor_role: profile.role,
+        reason,
+        is_ai_auto: false,
+      });
+
+      const payloadHash = crypto
+        .createHash('sha256')
+        .update(JSON.stringify({ complaint_id, category, department, ward_id: targetWardId, reason }))
+        .digest('hex');
+
+      await admin.rpc('append_audit_event', {
+        p_complaint_id: complaint_id,
+        p_actor_id: user.id,
+        p_actor_role: profile.role,
+        p_action: 'CLASSIFICATION_CORRECTED',
+        p_payload_hash: payloadHash,
+      });
+
+      return res.status(200).json({ complaint: updated });
+    } catch (err) {
+      console.error('[classification/patch] Unexpected error:', err);
+      return sendError(res, 500, 'Failed to correct complaint classification');
     }
   },
 );

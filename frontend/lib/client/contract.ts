@@ -95,6 +95,7 @@ export const EvidenceAuthenticitySchema = z.object({
   reasons: z.array(z.string()),
   summary: z.string(),
   has_gps: z.boolean(),
+  area_name: z.string().nullable().optional(),
   geo_label: z.string().nullable().optional(),
   gps_accuracy: z.number().nullable().optional(),
   distance_from_report_m: z.number().nullable().optional(),
@@ -147,6 +148,53 @@ export const LatestDecisionSchema = z.object({
 });
 export type LatestDecision = z.infer<typeof LatestDecisionSchema>;
 
+export const COMPLAINT_CATEGORIES = [
+  "ROAD",
+  "DRAINAGE",
+  "FOOTPATH",
+  "STREETLIGHT",
+] as const;
+export const ComplaintCategorySchema = z.enum(COMPLAINT_CATEGORIES);
+export type ComplaintCategory = z.infer<typeof ComplaintCategorySchema>;
+
+export const DEPARTMENTS = [
+  "PWD",
+  "BWSSB",
+  "ELECTRICAL",
+  "MUNICIPAL",
+  "MANUAL_REVIEW",
+] as const;
+export const DepartmentSchema = z.enum(DEPARTMENTS);
+export type Department = z.infer<typeof DepartmentSchema>;
+
+export const DEPARTMENT_LABELS: Record<Department, string> = {
+  PWD: "PWD (Public Works Dept.)",
+  BWSSB: "BWSSB (Water & Sewerage)",
+  ELECTRICAL: "Electrical Department",
+  MUNICIPAL: "Local Municipal Body",
+  MANUAL_REVIEW: "Manual Officer Review",
+};
+
+export const COMPLAINT_PRIORITIES = ["LOW", "MEDIUM", "HIGH"] as const;
+export const ComplaintPrioritySchema = z.enum(COMPLAINT_PRIORITIES);
+export type ComplaintPriority = z.infer<typeof ComplaintPrioritySchema>;
+
+export const DepartmentHistoryItemSchema = z.object({
+  id: z.string(),
+  complaint_id: z.string(),
+  previous_category: z.string().nullable(),
+  new_category: z.string(),
+  previous_department: z.string().nullable(),
+  new_department: z.string().nullable(),
+  previous_ward_id: z.string().nullable(),
+  new_ward_id: z.string().nullable(),
+  actor_role: z.string(),
+  reason: z.string(),
+  is_ai_auto: z.boolean(),
+  created_at: z.string(),
+});
+export type DepartmentHistoryItem = z.infer<typeof DepartmentHistoryItemSchema>;
+
 export const ComplaintItemSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -156,6 +204,19 @@ export const ComplaintItemSchema = z.object({
   status: ComplaintStatusSchema,
   created_at: z.string(),
   photo_url: z.string(),
+  department: DepartmentSchema.nullable().optional(),
+  ai_predicted_category: ComplaintCategorySchema.nullable().optional(),
+  ai_category_confidence: z.number().nullable().optional(),
+  ai_classification_reason: z.string().nullable().optional(),
+  needs_manual_review: z.boolean().optional(),
+  priority: ComplaintPrioritySchema.optional(),
+  vote_count: z.number().optional(),
+  last_voted_at: z.string().nullable().optional(),
+  sla_deadline_at: z.string().nullable().optional(),
+  resolved_at: z.string().nullable().optional(),
+  is_overdue: z.boolean().optional(),
+  assignment_deadline_at: z.string().nullable().optional(),
+  department_history: z.array(DepartmentHistoryItemSchema).optional(),
   latest_ai: AiAssessmentSchema.optional(),
   citizen_response: CitizenResponseStateSchema.optional(),
   latest_decision: LatestDecisionSchema.optional(),
@@ -168,12 +229,83 @@ export const JobItemSchema = z.object({
   id: z.string(),
   complaint_id: z.string(),
   title: z.string(),
+  category: z.string().optional(),
+  department: DepartmentSchema.nullable().optional(),
   ward_id: z.string(),
   status: ComplaintStatusSchema,
+  priority: ComplaintPrioritySchema.optional(),
+  vote_count: z.number().optional(),
+  deadline_at: z.string().nullable().optional(),
+  is_overdue: z.boolean().optional(),
+  citizen_response: CitizenResponseStateSchema.optional(),
   before_photo_url: z.string(),
   reopen_reason: z.string().optional(),
+  geo_verification: GeoVerificationSummarySchema.optional(),
 });
 export type JobItem = z.infer<typeof JobItemSchema>;
+
+export const NearbyComplaintItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  category: z.string(),
+  department: DepartmentSchema.nullable(),
+  ward_id: z.string(),
+  area_name: z.string().nullable(),
+  status: ComplaintStatusSchema,
+  priority: ComplaintPrioritySchema,
+  vote_count: z.number(),
+  last_voted_at: z.string().nullable(),
+  citizen_can_vote: z.boolean(),
+  next_vote_available_at: z.string().nullable(),
+  distance_meters: z.number().nullable(),
+  photo_url: z.string(),
+  created_at: z.string(),
+});
+export type NearbyComplaintItem = z.infer<typeof NearbyComplaintItemSchema>;
+
+export const WardRatingSchema = z.object({
+  ward_id: z.string(),
+  ward_name: z.string().optional(),
+  star_rating: z.number().nullable(),
+  has_sufficient_data: z.boolean(),
+  min_sample_threshold: z.number(),
+  total_complaints: z.number(),
+  completed_complaints: z.number(),
+  verified_repairs: z.number(),
+  disputed_complaints: z.number(),
+  overdue_complaints: z.number(),
+  unanswered_complaints: z.number(),
+  ratings_count: z.number(),
+  satisfaction_pct: z.number().nullable(),
+  verification_pct: z.number().nullable(),
+  avg_completion_hours: z.number().nullable(),
+  consistency_pct: z.number().nullable(),
+  updated_at: z.string().optional(),
+});
+export type WardRating = z.infer<typeof WardRatingSchema>;
+
+export const ContractorRatingSchema = z.object({
+  contractor_id: z.string(),
+  contractor_name: z.string().optional(),
+  star_rating: z.number().nullable(),
+  has_sufficient_data: z.boolean(),
+  min_sample_threshold: z.number(),
+  total_assignments: z.number(),
+  completed_complaints: z.number(),
+  verified_repairs: z.number(),
+  disputed_complaints: z.number(),
+  overdue_complaints: z.number(),
+  unanswered_complaints: z.number(),
+  ratings_count: z.number(),
+  satisfaction_pct: z.number().nullable(),
+  verification_pct: z.number().nullable(),
+  on_time_pct: z.number().nullable(),
+  avg_completion_hours: z.number().nullable(),
+  consistency_pct: z.number().nullable(),
+  updated_at: z.string().optional(),
+});
+export type ContractorRating = z.infer<typeof ContractorRatingSchema>;
 
 export const AuditEventSchema = z.object({
   complaint_id: z.string(),
@@ -223,11 +355,40 @@ export type DashboardData = z.infer<typeof DashboardDataSchema>;
 export const CreateComplaintResponseSchema = z.object({
   id: z.string(),
   status: z.literal("SUBMITTED"),
+  category: z.string().optional(),
+  department: DepartmentSchema.nullable().optional(),
+  ward_id: z.string().optional(),
+  needs_manual_review: z.boolean().optional(),
+  priority: ComplaintPrioritySchema.optional(),
+  vote_count: z.number().optional(),
   authenticity: EvidenceAuthenticitySchema.optional(),
 });
 export type CreateComplaintResponse = z.infer<
   typeof CreateComplaintResponseSchema
 >;
+
+export const VoteResponseSchema = z.object({
+  vote_id: z.string(),
+  complaint_id: z.string(),
+  vote_count: z.number(),
+  priority: ComplaintPrioritySchema,
+  voted_at: z.string(),
+  next_vote_available_at: z.string(),
+});
+export type VoteResponse = z.infer<typeof VoteResponseSchema>;
+
+export const GetNearbyComplaintsResponseSchema = z.object({
+  complaints: z.array(NearbyComplaintItemSchema),
+});
+export type GetNearbyComplaintsResponse = z.infer<
+  typeof GetNearbyComplaintsResponseSchema
+>;
+
+export const GetRatingsResponseSchema = z.object({
+  ward_ratings: z.array(WardRatingSchema),
+  contractor_ratings: z.array(ContractorRatingSchema),
+});
+export type GetRatingsResponse = z.infer<typeof GetRatingsResponseSchema>;
 
 export const GetComplaintsResponseSchema = z.object({
   complaints: z.array(ComplaintItemSchema),
@@ -305,8 +466,20 @@ export const ApiErrorBodySchema = z.object({
 export const AssignContractorInputSchema = z.object({
   complaint_id: z.string().min(1),
   contractor_id: z.string().min(1),
+  deadline_hours: z.coerce.number().int().min(4).max(720).optional(),
 });
 export type AssignContractorInput = z.infer<typeof AssignContractorInputSchema>;
+
+export const OfficerClassificationCorrectionInputSchema = z.object({
+  complaint_id: z.string().uuid(),
+  category: ComplaintCategorySchema,
+  department: DepartmentSchema,
+  ward_id: z.string().uuid().optional(),
+  reason: z.string().trim().min(3),
+});
+export type OfficerClassificationCorrectionInput = z.infer<
+  typeof OfficerClassificationCorrectionInputSchema
+>;
 
 export const AiCompareInputSchema = z.object({
   complaint_id: z.string().min(1),
@@ -317,6 +490,7 @@ export const CitizenResponsePayloadSchema = z.object({
   complaint_id: z.string().min(1),
   response: CitizenResponseInputSchema,
   comment: z.string().optional(),
+  quality_rating: z.coerce.number().int().min(1).max(5).optional(),
 });
 export type CitizenResponsePayload = z.infer<
   typeof CitizenResponsePayloadSchema

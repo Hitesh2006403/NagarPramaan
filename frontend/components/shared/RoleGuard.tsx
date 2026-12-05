@@ -58,7 +58,7 @@ export function RoleGuard({
       const target =
         allowedRoles.length === 1 && allowedRoles[0]
           ? ROLE_LOGIN_ROUTE[allowedRoles[0]]
-          : "/login/officer";
+          : "/login";
       router.replace(target);
       return;
     }

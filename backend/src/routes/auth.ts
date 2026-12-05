@@ -393,7 +393,7 @@ authRouter.get('/wards', requireAuth, async (req: Request, res: Response) => {
   try {
     const { data, error } = await req.auth!.supabase
       .from('wards')
-      .select('id, name')
+      .select('id, name, center_lat, center_lng, radius_m, keywords')
       .order('name', { ascending: true });
 
     if (error) {

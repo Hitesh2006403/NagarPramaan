@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { AssignContractorInputSchema } from '../../types/api';
+import type { ComplaintPriority } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
 import {
   buildComplaintItems,
@@ -16,6 +17,18 @@ const assignInputUuidSchema = AssignContractorInputSchema.extend({
   complaint_id: z.string().uuid('complaint_id must be a valid UUID'),
   contractor_id: z.string().uuid('contractor_id must be a valid UUID'),
 });
+
+const PRIORITY_DEADLINE_HOURS: Record<ComplaintPriority, number> = {
+  HIGH: 24,
+  MEDIUM: 48,
+  LOW: 72,
+};
+
+const PRIORITY_RANK: Record<ComplaintPriority, number> = {
+  HIGH: 3,
+  MEDIUM: 2,
+  LOW: 1,
+};
 
 interface ApprovedContractorRow {
   id: string;
@@ -38,7 +51,9 @@ assignmentsRouter.get(
       const [complaintsRes, contractorsRes] = await Promise.all([
         supabase
           .from('complaints')
-          .select('id, title, description, category, ward_id, status, created_at')
+          .select(
+            'id, title, description, category, ward_id, status, created_at, department, ai_predicted_category, ai_category_confidence, ai_classification_reason, needs_manual_review, priority, vote_count, last_voted_at, sla_deadline_at, resolved_at',
+          )
           .order('created_at', { ascending: false }),
         supabase.rpc('list_approved_contractors'),
       ]);
@@ -57,6 +72,17 @@ assignmentsRouter.get(
         supabase,
         (complaintsRes.data ?? []) as ComplaintRow[],
       );
+
+      // Sort by Priority (HIGH -> MEDIUM -> LOW), then votes DESC, then newest
+      items.sort((a, b) => {
+        const pDiff =
+          (PRIORITY_RANK[b.priority ?? 'LOW'] ?? 1) -
+          (PRIORITY_RANK[a.priority ?? 'LOW'] ?? 1);
+        if (pDiff !== 0) return pDiff;
+        const vDiff = (b.vote_count ?? 0) - (a.vote_count ?? 0);
+        if (vDiff !== 0) return vDiff;
+        return Date.parse(b.created_at) - Date.parse(a.created_at);
+      });
 
       const contractors = ((contractorsRes.data ?? []) as ApprovedContractorRow[]).map(
         (c) => ({
@@ -91,14 +117,14 @@ assignmentsRouter.post(
       return sendError(res, 400, parsed.message);
     }
 
-    const { complaint_id, contractor_id } = parsed.data;
+    const { complaint_id, contractor_id, deadline_hours } = parsed.data;
     const { supabase, user, profile } = req.auth!;
 
     try {
       // 1. Confirm complaint is visible to this officer via RLS (else 404)
       const { data: complaint, error: complaintErr } = await supabase
         .from('complaints')
-        .select('id, status')
+        .select('id, status, priority')
         .eq('id', complaint_id)
         .maybeSingle();
 
@@ -136,6 +162,12 @@ assignmentsRouter.post(
         return sendError(res, 400, 'Selected contractor is not an approved contractor');
       }
 
+      const effHours =
+        typeof deadline_hours === 'number'
+          ? deadline_hours
+          : PRIORITY_DEADLINE_HOURS[(complaint.priority as ComplaintPriority) ?? 'LOW'] ?? 72;
+      const deadlineAtIso = new Date(Date.now() + effHours * 3_600_000).toISOString();
+
       // 3. Insert assignment row through caller's RLS session
       const { data: assignment, error: insertErr } = await supabase
         .from('assignments')
@@ -143,6 +175,7 @@ assignmentsRouter.post(
           complaint_id,
           contractor_id,
           officer_id: user.id,
+          deadline_at: deadlineAtIso,
         })
         .select('id')
         .single();

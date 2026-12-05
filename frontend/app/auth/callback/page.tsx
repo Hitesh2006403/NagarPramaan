@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { INTENDED_ROLE_STORAGE_KEY } from "@/components/auth/RoleLoginView";
-import { Skeleton } from "@/components/shared/Skeleton";
+import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Card, CardContent } from "@/components/ui/card";
 import { type Role } from "@/lib/client/contract";
 import {
@@ -178,11 +178,23 @@ function AuthCallbackInner() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-md items-center px-4">
-      <div className="w-full space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-28 w-full" />
-      </div>
+    <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
+      <Card className="w-full">
+        <CardContent className="flex flex-col items-center space-y-4 p-8 text-center">
+          <BrandLogo />
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary">
+            <ShieldCheck className="h-5 w-5 animate-pulse" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="font-heading text-base font-bold text-foreground">
+              Verifying account permissions
+            </h1>
+            <p className="mt-1 text-xs text-foreground-secondary">
+              Checking your verified portal role and workspace access...
+            </p>
+          </div>
+        </CardContent>
+      </Card>
     </main>
   );
 }
@@ -191,11 +203,12 @@ export default function AuthCallbackPage() {
   return (
     <React.Suspense
       fallback={
-        <main className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-md items-center px-4">
-          <div className="w-full space-y-4">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-28 w-full" />
-          </div>
+        <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
+          <Card className="w-full">
+            <CardContent className="p-8 text-center text-sm text-foreground-secondary">
+              Loading sign-in session...
+            </CardContent>
+          </Card>
         </main>
       }
     >

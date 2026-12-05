@@ -4,6 +4,7 @@ import { getEnv } from '../../config/env';
 export const GeminiFakeDetectionSchema = z.object({
   verdict: z.enum(['AUTHENTIC', 'SUSPICIOUS', 'FAKE']),
   fake_detected: z.boolean(),
+  is_civic_issue: z.boolean(),
   confidence: z.number().min(0).max(100),
   summary: z.string().trim().min(1),
   flags: z.array(
@@ -39,6 +40,7 @@ const RESPONSE_SCHEMA = {
   properties: {
     verdict: { type: 'STRING', enum: ['AUTHENTIC', 'SUSPICIOUS', 'FAKE'] },
     fake_detected: { type: 'BOOLEAN' },
+    is_civic_issue: { type: 'BOOLEAN' },
     confidence: { type: 'INTEGER' },
     summary: { type: 'STRING' },
     flags: {
@@ -62,6 +64,7 @@ const RESPONSE_SCHEMA = {
   required: [
     'verdict',
     'fake_detected',
+    'is_civic_issue',
     'confidence',
     'summary',
     'flags',
@@ -85,12 +88,17 @@ function buildDetectorPrompt(input: DetectFakeEvidenceInput): string {
     '3. GPS_OVERLAY_MISMATCH: Coordinates, city, or timestamp printed inside the image visibly disagree with the submitted live GPS telemetry below.',
     '4. SCREENSHOT_UI: Mobile/desktop screenshot containing OS status bar, battery/time icons, gallery UI, browser frame, WhatsApp framing, or crop handles.',
     '5. DIGITAL_MANIPULATION: Cloned/blurred/airbrushed road patches, pasted objects, Photoshop editing, or unnatural edge splicing.',
-    '6. AI_GENERATED or STOCK_WATERMARK: Synthetic AI-rendered street/scene artifacts or stock-photo watermarks (Shutterstock, Getty, iStock, etc.).',
+    '6. AI_GENERATED or STOCK_WATERMARK: Synthetic AI-rendered imagery (warped/impossible geometry, garbled text, glossy/painterly AI surfaces, cartoon/vector art) or stock-photo watermarks (Shutterstock, Getty, iStock, Alamy). Do NOT confuse normal webcam grain, low resolution, or JPEG compression on a real outdoor scene with AI_GENERATED.',
+    '7. OFF_TOPIC_SCENE (CIVIC RELEVANCE CHECK): Evaluate "is_civic_issue" strictly:',
+    '   - Set is_civic_issue=true ONLY if the photograph clearly shows outdoor/public civic infrastructure or a municipal issue (roads, potholes, damaged asphalt, drainage, clogged drains/manholes/gutters, waterlogging, footpaths/sidewalks/pavements, streetlights/poles/public lighting, public utility damage, roadside garbage/civic repair sites).',
+    '   - Set is_civic_issue=false AND include "OFF_TOPIC_SCENE" in flags if the image shows random, indoor, personal, or unrelated content: people/selfies/faces, indoor rooms, curtains, ceilings, bedrooms/offices, desks, laptops, household objects, pets, food, blank/dark walls, memes, or random objects.',
     '',
     'IMPORTANT RULE ABOUT LEGITIMATE APP GEO-TAG STAMP:',
-    'Authentic live captures from the NagarPramaan camera may contain ONE single clean dark footer strip at the very bottom starting with "NAGARPRAMAAN LIVE GEO-TAG" showing the exact submitted coordinates.',
-    'Do NOT flag that standardized NagarPramaan bottom strip by itself if it matches the submitted coordinates and the scene above it is a genuine direct camera photo.',
-    'DO flag as FAKE if there is any screen bezel/moire, any extra third-party "GPS Map Camera" / custom pasted geo-tag box, edited coordinates, screenshot UI, or AI-generated image.',
+    'Authentic live captures from the NagarPramaan camera may contain ONE single clean dark rounded/bottom geo-tag card starting with "NAGARPRAMAAN" (such as "NAGARPRAMAAN LIVE GEO-TAG" or "NAGARPRAMAAN · LIVE GEO-TAGGED EVIDENCE", optionally with a "VERIFIED GEO-TAG" pill, "Area: ...", "GPS: ...", "Ward: ...", and "Captured: ...") showing the exact submitted coordinates.',
+    'Do NOT flag that official NagarPramaan geo-tag card by itself if it matches the submitted coordinates and the photograph behind/above it looks like a genuine direct camera capture.',
+    'DO set verdict="FAKE" and fake_detected=true ONLY when there is visual manipulation or spoofing: SCREEN_RECAPTURE, SCREENSHOT_UI, FAKE_GPS_OVERLAY, GPS_OVERLAY_MISMATCH, DIGITAL_MANIPULATION, AI_GENERATED, or STOCK_WATERMARK (e.g., third-party "GPS Map Camera" stamps, two overlapping stamps, screen pixels/moire/bezel, phone/browser UI, or edited coordinates).',
+    'If a real direct camera photo shows an indoor/selfie/random scene (is_civic_issue=false) without screen recapture or spoofed overlays, set verdict="SUSPICIOUS", fake_detected=false, is_civic_issue=false, and add flag "OFF_TOPIC_SCENE".',
+    'If a direct camera photo shows genuine civic infrastructure without manipulation or spoofed stamps, set verdict="AUTHENTIC", fake_detected=false, and is_civic_issue=true.',
     '',
     `Submission type: ${input.evidenceType}`,
     ...(input.category ? [`Expected civic category: ${input.category}`] : []),
@@ -120,56 +128,74 @@ export async function detectFakeEvidenceWithGemini(
     throw new Error('GEMINI_API_KEY is not configured');
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20_000);
-
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        contents: [
+  const payload = JSON.stringify({
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: buildDetectorPrompt(input) },
           {
-            role: 'user',
-            parts: [
-              { text: buildDetectorPrompt(input) },
-              {
-                inline_data: {
-                  mime_type: input.mimeType,
-                  data: input.imageBytes.toString('base64'),
-                },
-              },
-            ],
+            inline_data: {
+              mime_type: input.mimeType,
+              data: input.imageBytes.toString('base64'),
+            },
           },
         ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-        },
-      }),
-    });
-  } finally {
-    clearTimeout(timer);
+      },
+    ],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: RESPONSE_SCHEMA,
+    },
+  });
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: payload,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        const err = new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 240)}`);
+        if ((response.status >= 500 || response.status === 429) && attempt < 2) {
+          lastError = err;
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        throw err;
+      }
+
+      const body = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+
+      const text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) {
+        throw new Error('Gemini detector returned empty response');
+      }
+
+      const parsed = GeminiFakeDetectionSchema.parse(JSON.parse(text));
+      return { result: parsed, model };
+    } catch (err) {
+      lastError = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Gemini HTTP ${response.status}: ${errText.slice(0, 240)}`);
-  }
-
-  const body = (await response.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-
-  const text = body?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error('Gemini detector returned empty response');
-  }
-
-  const parsed = GeminiFakeDetectionSchema.parse(JSON.parse(text));
-  return { result: parsed, model };
+  throw lastError instanceof Error ? lastError : new Error('Gemini detector failed');
 }

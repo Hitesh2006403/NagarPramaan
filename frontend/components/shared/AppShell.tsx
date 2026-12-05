@@ -15,6 +15,8 @@ import {
   WifiOff,
   Wrench,
 } from "lucide-react";
+import { BrandLogo } from "@/components/shared/BrandLogo";
+import { getInitials } from "@/components/shared/ProfileBannerCard";
 import { USE_MOCKS_MASTER } from "@/lib/client/api-config";
 import { ROLES, type Role } from "@/lib/client/contract";
 import {
@@ -24,25 +26,26 @@ import {
   ROLE_NAV_ITEMS,
   type NavItem,
 } from "@/lib/client/navigation";
+import { ROLE_THEMES } from "@/lib/client/role-theme";
 import { useSession } from "@/lib/client/session";
 import { cn } from "@/lib/utils";
 
 function NavIcon({ icon }: { icon: NavItem["icon"] }) {
   switch (icon) {
     case "home":
-      return <Home className="h-4 w-4" aria-hidden="true" />;
+      return <Home className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "plus":
-      return <PlusCircle className="h-4 w-4" aria-hidden="true" />;
+      return <PlusCircle className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "clipboard":
-      return <ClipboardCheck className="h-4 w-4" aria-hidden="true" />;
+      return <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "wrench":
-      return <Wrench className="h-4 w-4" aria-hidden="true" />;
+      return <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "barChart":
-      return <BarChart3 className="h-4 w-4" aria-hidden="true" />;
+      return <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "shield":
-      return <Shield className="h-4 w-4" aria-hidden="true" />;
+      return <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />;
     case "user":
-      return <User className="h-4 w-4" aria-hidden="true" />;
+      return <User className="h-4 w-4 shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -71,6 +74,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
   }, []);
 
   const activeRole: Role = sessionRole ?? expectedRole ?? "CITIZEN";
+  const roleTheme = ROLE_THEMES[activeRole];
   const navItems = ROLE_NAV_ITEMS[activeRole] ?? [];
 
   const handleSignOut = async () => {
@@ -86,18 +90,17 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
-          <Link
-            href={ROLE_HOME_ROUTE[activeRole]}
-            className="flex items-center gap-2.5 font-heading text-base font-bold tracking-tight text-foreground"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary text-white">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span>NagarPramaan</span>
-          </Link>
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href={ROLE_HOME_ROUTE[activeRole]}
+              className="shrink-0 focus-visible:outline-2 focus-visible:outline-primary rounded-xl"
+            >
+              <BrandLogo subtitle={roleTheme.portalName} />
+            </Link>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Link
               href="/profile"
               className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
@@ -110,8 +113,14 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                   className="h-5 w-5 rounded-full object-cover"
                 />
               ) : (
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-soft text-[10px] font-bold text-primary">
-                  {(displayName || profile?.email || "NP").slice(0, 2).toUpperCase()}
+                <span
+                  className={cn(
+                    "flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold",
+                    roleTheme.softBg,
+                    roleTheme.accentText,
+                  )}
+                >
+                  {getInitials(displayName, profile?.email)}
                 </span>
               )}
               <span className="max-w-[140px] truncate">
@@ -124,7 +133,10 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                 aria-label="Switch demo role"
                 value={activeRole}
                 onChange={(e) => handleMockRoleSwitch(e.target.value as Role)}
-                className="h-8 rounded-full border border-status-indigo-border bg-status-indigo-bg px-3 text-xs font-semibold text-status-indigo-fg focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+                className={cn(
+                  "h-8 rounded-full border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary cursor-pointer",
+                  roleTheme.badgeClasses,
+                )}
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -133,7 +145,13 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                 ))}
               </select>
             ) : (
-              <span className="inline-flex items-center rounded-full border border-status-indigo-border bg-status-indigo-bg px-3 py-1 text-xs font-semibold text-status-indigo-fg">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
+                  roleTheme.badgeClasses,
+                )}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                 {ROLE_LABELS[activeRole]}
               </span>
             )}
@@ -142,7 +160,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
               type="button"
               onClick={handleSignOut}
               aria-label="Sign out"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:bg-muted hover:text-foreground cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Sign out</span>
@@ -163,34 +181,56 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
         </div>
       ) : null}
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 gap-8 px-4 py-6 pb-24 md:py-8 md:pb-10">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-7 px-4 py-6 pb-24 sm:px-6 md:py-8 md:pb-12">
         {navItems.length > 0 ? (
           <aside
             aria-label="Primary navigation"
-            className="hidden w-48 shrink-0 md:block"
+            className="hidden w-56 shrink-0 md:block"
           >
-            <nav className="sticky top-20 flex flex-col gap-1">
-              {navItems.map((item) => {
-                const active =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
-                      active
-                        ? "bg-primary-soft font-semibold text-primary"
-                        : "text-foreground-secondary hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <NavIcon icon={item.icon} />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+            <div className="sticky top-24 space-y-4">
+              <div className="rounded-2xl border border-border bg-surface p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="mb-2 px-2.5 pt-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
+                    Workspace
+                  </p>
+                </div>
+                <nav className="flex flex-col gap-1">
+                  {navItems.map((item) => {
+                    const active =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                          active
+                            ? cn("font-semibold", roleTheme.navActiveClasses)
+                            : "text-foreground-secondary hover:bg-muted/70 hover:text-foreground",
+                        )}
+                      >
+                        <NavIcon icon={item.icon} />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface/70 p-3.5 text-xs">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <ShieldCheck
+                    className={cn("h-4 w-4 shrink-0", roleTheme.accentText)}
+                    aria-hidden="true"
+                  />
+                  <span>Evidence Integrity</span>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-foreground-secondary">
+                  All photos record GPS telemetry, server timestamps, and SHA-256 + perceptual hashes.
+                </p>
+              </div>
+            </div>
           </aside>
         ) : null}
 
@@ -212,9 +252,9 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex min-h-[44px] min-w-[72px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-xs font-medium",
+                    "flex min-h-[44px] min-w-[68px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-[11px] font-medium transition-colors",
                     active
-                      ? "font-semibold text-primary"
+                      ? cn("font-semibold", roleTheme.softBg, roleTheme.accentText)
                       : "text-foreground-secondary",
                   )}
                 >
