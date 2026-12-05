@@ -1,0 +1,396 @@
+import { z } from "zod";
+import { shouldUseMock } from "@/lib/client/api-config";
+import {
+  type AiAssessment,
+  AiAssessmentSchema,
+  type AiCompareInput,
+  ApiErrorBodySchema,
+  type AssignContractorInput,
+  type AssignContractorResponse,
+  AssignContractorResponseSchema,
+  type CitizenResponsePayload,
+  type CitizenResponseResult,
+  CitizenResponseResultSchema,
+  type ComplaintItem,
+  ComplaintItemSchema,
+  type CreateComplaintResponse,
+  CreateComplaintResponseSchema,
+  type DashboardData,
+  DashboardDataSchema,
+  type GetAssignmentsResponse,
+  GetAssignmentsResponseSchema,
+  type GetAuditResponse,
+  GetAuditResponseSchema,
+  type GetComplaintsResponse,
+  GetComplaintsResponseSchema,
+  type GetContractorJobsResponse,
+  GetContractorJobsResponseSchema,
+  type OfficerDecisionPayload,
+  type OfficerDecisionResult,
+  OfficerDecisionResultSchema,
+  type ReopenPayload,
+  type ReopenResult,
+  ReopenResultSchema,
+  type UploadEvidenceResponse,
+  UploadEvidenceResponseSchema,
+} from "@/lib/client/contract";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+/**
+ * Parses a Zod schema and surfaces the exact failing field path if the server response
+ * drifts from `shared/API_CONTRACT.md`.
+ */
+function parseWithContract<T>(schema: z.ZodType<T>, data: unknown, label: string): T {
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const path = issue?.path?.length ? issue.path.join(".") : "(root)";
+    throw new ApiError(
+      500,
+      `Contract mismatch in ${label} at "${path}": ${issue?.message ?? "invalid shape"}`,
+    );
+  }
+  return result.data;
+}
+
+async function fetchJson<T>(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  schema: z.ZodType<T>,
+  label: string,
+): Promise<T> {
+  const response = await fetch(input, init);
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    if (!response.ok) {
+      throw new ApiError(response.status, response.statusText || "Request failed");
+    }
+    throw new ApiError(500, `Expected JSON response from ${label}`);
+  }
+
+  if (!response.ok) {
+    const parsedErr = ApiErrorBodySchema.safeParse(body);
+    const message = parsedErr.success
+      ? parsedErr.data.error
+      : `Request failed with status ${response.status}`;
+    throw new ApiError(response.status, message);
+  }
+
+  return parseWithContract(schema, body, label);
+}
+
+/**
+ * Gap 6: `GET /api/complaints?id=` says "one complaint with timeline" without specifying
+ * whether it is wrapped as `{ complaint: ComplaintItem }` or returned as a bare `ComplaintItem`.
+ * Handled in this single place.
+ */
+const ComplaintDetailEnvelopeSchema = z.union([
+  ComplaintItemSchema,
+  z.object({ complaint: ComplaintItemSchema }),
+]);
+
+function unwrapComplaintDetail(
+  raw: z.infer<typeof ComplaintDetailEnvelopeSchema>,
+): ComplaintItem {
+  return "complaint" in raw ? raw.complaint : raw;
+}
+
+async function loadMocks() {
+  return import("@/lib/mock/handlers");
+}
+
+function handleMockError(err: unknown): never {
+  if (
+    err &&
+    typeof err === "object" &&
+    "status" in err &&
+    typeof (err as { status: unknown }).status === "number" &&
+    err instanceof Error
+  ) {
+    throw new ApiError((err as { status: number }).status, err.message);
+  }
+  throw err;
+}
+
+export async function createComplaint(
+  formData: FormData,
+): Promise<CreateComplaintResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("complaints.create")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockCreateComplaint(formData);
+      return parseWithContract(CreateComplaintResponseSchema, raw, "POST /api/complaints (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/complaints",
+    { method: "POST", body: formData },
+    CreateComplaintResponseSchema,
+    "POST /api/complaints",
+  );
+}
+
+export async function getComplaints(): Promise<GetComplaintsResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("complaints.list")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetComplaints();
+      return parseWithContract(GetComplaintsResponseSchema, raw, "GET /api/complaints (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/complaints",
+    { method: "GET" },
+    GetComplaintsResponseSchema,
+    "GET /api/complaints",
+  );
+}
+
+export async function getComplaintById(id: string): Promise<ComplaintItem> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("complaints.detail")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetComplaintById(id);
+      return parseWithContract(ComplaintItemSchema, raw, "GET /api/complaints?id= (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  const raw = await fetchJson(
+    `/api/complaints?id=${encodeURIComponent(id)}`,
+    { method: "GET" },
+    ComplaintDetailEnvelopeSchema,
+    "GET /api/complaints?id=",
+  );
+  return unwrapComplaintDetail(raw);
+}
+
+export async function getAssignments(): Promise<GetAssignmentsResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("assignments.list")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetAssignments();
+      return parseWithContract(GetAssignmentsResponseSchema, raw, "GET /api/assignments (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/assignments",
+    { method: "GET" },
+    GetAssignmentsResponseSchema,
+    "GET /api/assignments",
+  );
+}
+
+export async function assignContractor(
+  input: AssignContractorInput,
+): Promise<AssignContractorResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("assignments.create")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockAssignContractor(input);
+      return parseWithContract(AssignContractorResponseSchema, raw, "POST /api/assignments (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/assignments",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    AssignContractorResponseSchema,
+    "POST /api/assignments",
+  );
+}
+
+export async function getContractorJobs(): Promise<GetContractorJobsResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("contractor.jobs")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetContractorJobs();
+      return parseWithContract(GetContractorJobsResponseSchema, raw, "GET /api/contractor/jobs (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/contractor/jobs",
+    { method: "GET" },
+    GetContractorJobsResponseSchema,
+    "GET /api/contractor/jobs",
+  );
+}
+
+export async function uploadEvidence(
+  formData: FormData,
+): Promise<UploadEvidenceResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("evidence.upload")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockUploadEvidence(formData);
+      return parseWithContract(UploadEvidenceResponseSchema, raw, "POST /api/evidence (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/evidence",
+    { method: "POST", body: formData },
+    UploadEvidenceResponseSchema,
+    "POST /api/evidence",
+  );
+}
+
+export async function runAiCompare(
+  input: AiCompareInput,
+): Promise<AiAssessment> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("ai.compare")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockRunAiCompare(input);
+      return parseWithContract(AiAssessmentSchema, raw, "POST /api/ai/compare (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/ai/compare",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    AiAssessmentSchema,
+    "POST /api/ai/compare",
+  );
+}
+
+export async function submitCitizenResponse(
+  payload: CitizenResponsePayload,
+): Promise<CitizenResponseResult> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("citizen.response")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockSubmitCitizenResponse(payload);
+      return parseWithContract(CitizenResponseResultSchema, raw, "POST /api/citizen-response (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/citizen-response",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    CitizenResponseResultSchema,
+    "POST /api/citizen-response",
+  );
+}
+
+export async function submitOfficerDecision(
+  payload: OfficerDecisionPayload,
+): Promise<OfficerDecisionResult> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("officer.decision")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockSubmitOfficerDecision(payload);
+      return parseWithContract(OfficerDecisionResultSchema, raw, "POST /api/officer-decision (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/officer-decision",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    OfficerDecisionResultSchema,
+    "POST /api/officer-decision",
+  );
+}
+
+export async function reopenComplaint(
+  payload: ReopenPayload,
+): Promise<ReopenResult> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("officer.reopen")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockReopenComplaint(payload);
+      return parseWithContract(ReopenResultSchema, raw, "POST /api/reopen (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    "/api/reopen",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    ReopenResultSchema,
+    "POST /api/reopen",
+  );
+}
+
+export async function getAuditTrail(
+  complaintId: string,
+): Promise<GetAuditResponse> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("audit.list")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetAuditTrail(complaintId);
+      return parseWithContract(GetAuditResponseSchema, raw, "GET /api/audit (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  return fetchJson(
+    `/api/audit?complaint_id=${encodeURIComponent(complaintId)}`,
+    { method: "GET" },
+    GetAuditResponseSchema,
+    "GET /api/audit",
+  );
+}
+
+export async function getDashboard(wardId?: string): Promise<DashboardData> {
+  if (process.env.NEXT_PUBLIC_USE_MOCKS === "true" && shouldUseMock("dashboard.get")) {
+    try {
+      const mocks = await loadMocks();
+      const raw = await mocks.mockGetDashboard(wardId);
+      return parseWithContract(DashboardDataSchema, raw, "GET /api/dashboard (mock)");
+    } catch (err) {
+      handleMockError(err);
+    }
+  }
+  const query = wardId ? `?ward_id=${encodeURIComponent(wardId)}` : "";
+  return fetchJson(
+    `/api/dashboard${query}`,
+    { method: "GET" },
+    DashboardDataSchema,
+    "GET /api/dashboard",
+  );
+}
