@@ -209,8 +209,10 @@ export default function AdminPanelPage() {
                       {u.email || u.id}
                     </p>
                     <p className="text-[11px] text-foreground-muted">
-                      Current: {ROLE_LABELS[u.role]} •{" "}
-                      {u.approved ? "Approved" : "Not approved"}
+                      Current: {ROLE_LABELS[u.role]}
+                      {u.role === "CONTRACTOR"
+                        ? ` • ${u.approved ? "Approved" : "Pending approval"}`
+                        : ""}
                     </p>
                   </div>
 

@@ -13,12 +13,28 @@ const MOCK_ROLE_KEY = "nagarpramaan_mock_role";
 const MOCK_AUTH_KEY = "nagarpramaan_mock_signed_in";
 const SESSION_CHANGE_EVENT = "nagarpramaan:session-change";
 
+export type PublicRole = "CITIZEN" | "CONTRACTOR" | "OFFICER";
+
+export type SignUpResult =
+  | { status: "signed_in"; role: Role }
+  | { status: "confirm_email"; message: string };
+
 export interface SessionState {
   role: Role | null;
   displayName: string | null;
   isLoading: boolean;
   isSignedOut: boolean;
-  signInWithPassword: (email: string, password: string) => Promise<Role>;
+  signInWithPassword: (
+    email: string,
+    password: string,
+    intendedRole?: PublicRole,
+  ) => Promise<Role>;
+  signUpWithPassword: (
+    email: string,
+    password: string,
+    fullName: string,
+    intendedRole: PublicRole,
+  ) => Promise<SignUpResult>;
   signInWithGoogle: () => Promise<void>;
   signInAsMockRole: (role: Role) => void;
   signOut: () => Promise<void>;
@@ -36,7 +52,6 @@ function isValidRole(value: unknown): value is Role {
 /**
  * Verifies the active Supabase session against the NagarPramaan backend (`/api/auth/me`)
  * and returns the database-verified role and display name.
- * Never trusts Google email or client-side metadata for authorization.
  */
 export async function resolveRoleFromSupabaseSession(): Promise<{
   role: Role;
@@ -64,6 +79,68 @@ export async function resolveRoleFromSupabaseSession(): Promise<{
 
   if (!response.ok) {
     let message = "Unable to verify session with backend";
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body?.error) {
+        message = body.error;
+      }
+    } catch {
+      // ignore parse failure
+    }
+    throw new Error(message);
+  }
+
+  const data = (await response.json()) as {
+    user?: { email?: string | null };
+    profile?: { role?: unknown; full_name?: string | null; email?: string | null };
+  };
+
+  if (!data?.profile || !isValidRole(data.profile.role)) {
+    throw new Error("Invalid role returned by backend");
+  }
+
+  return {
+    role: data.profile.role,
+    displayName:
+      data.profile.full_name ?? data.profile.email ?? data.user?.email ?? null,
+  };
+}
+
+/**
+ * Finalizes onboarding for Citizen, Contractor, or verified official-domain Ward Officer
+ * via `POST /api/auth/onboard`. Never grants ADMIN.
+ */
+export async function completeRoleOnboarding(
+  intendedRole: PublicRole,
+  fullName?: string,
+): Promise<{ role: Role; displayName: string | null }> {
+  const supabase = getSupabaseBrowserClient();
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw new Error(sessionError.message);
+  }
+
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) {
+    throw new Error("No active session");
+  }
+
+  const response = await fetch("/api/auth/onboard", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      intended_role: intendedRole,
+      ...(fullName?.trim() ? { full_name: fullName.trim() } : {}),
+    }),
+  });
+
+  if (!response.ok) {
+    let message = "Unable to assign role";
     try {
       const body = (await response.json()) as { error?: string };
       if (body?.error) {
@@ -179,21 +256,18 @@ export function useSession(): SessionState {
   }, []);
 
   const signInWithPassword = React.useCallback(
-    async (email: string, password: string): Promise<Role> => {
+    async (
+      email: string,
+      password: string,
+      intendedRole?: PublicRole,
+    ): Promise<Role> => {
       if (!email.trim() || !password) {
         throw new Error("Please enter both email and password.");
       }
       if (USE_MOCKS_MASTER) {
-        const lower = email.toLowerCase();
-        const inferred: Role = lower.includes("officer")
-          ? "OFFICER"
-          : lower.includes("contractor")
-            ? "CONTRACTOR"
-            : lower.includes("admin")
-              ? "ADMIN"
-              : "CITIZEN";
-        signInAsMockRole(inferred);
-        return inferred;
+        const nextRole: Role = intendedRole ?? "CITIZEN";
+        signInAsMockRole(nextRole);
+        return nextRole;
       }
 
       const supabase = getSupabaseBrowserClient();
@@ -205,11 +279,75 @@ export function useSession(): SessionState {
         throw new Error(error.message || "Invalid email or password.");
       }
 
-      const real = await resolveRoleFromSupabaseSession();
+      const real = intendedRole
+        ? await completeRoleOnboarding(intendedRole)
+        : await resolveRoleFromSupabaseSession();
       setRole(real.role);
       setDisplayName(real.displayName);
       notifySessionChange();
       return real.role;
+    },
+    [signInAsMockRole],
+  );
+
+  const signUpWithPassword = React.useCallback(
+    async (
+      email: string,
+      password: string,
+      fullName: string,
+      intendedRole: PublicRole,
+    ): Promise<SignUpResult> => {
+      if (!fullName.trim()) {
+        throw new Error("Please enter your full name.");
+      }
+      if (!email.trim() || password.length < 6) {
+        throw new Error("Enter a valid email and a password of at least 6 characters.");
+      }
+
+      if (USE_MOCKS_MASTER) {
+        signInAsMockRole(intendedRole);
+        return { status: "signed_in", role: intendedRole };
+      }
+
+      const signupResponse = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+          full_name: fullName.trim(),
+          intended_role: intendedRole,
+        }),
+      });
+
+      if (!signupResponse.ok) {
+        let message = "Could not create account.";
+        try {
+          const body = (await signupResponse.json()) as { error?: string };
+          if (body?.error) {
+            message = body.error;
+          }
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(message);
+      }
+
+      const supabase = getSupabaseBrowserClient();
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (signInErr) {
+        throw new Error(signInErr.message || "Account created, please sign in.");
+      }
+
+      const real = await resolveRoleFromSupabaseSession();
+      setRole(real.role);
+      setDisplayName(real.displayName);
+      notifySessionChange();
+      return { status: "signed_in", role: real.role };
     },
     [signInAsMockRole],
   );
@@ -258,6 +396,7 @@ export function useSession(): SessionState {
     isLoading,
     isSignedOut: !isLoading && role === null,
     signInWithPassword,
+    signUpWithPassword,
     signInWithGoogle,
     signInAsMockRole,
     signOut,

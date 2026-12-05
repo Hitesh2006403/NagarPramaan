@@ -14,9 +14,9 @@ export const ROLE_HOME_ROUTE: Record<Role, string> = {
 };
 
 export const ROLE_LOGIN_ROUTE: Record<Role, string> = {
-  CITIZEN: "/login/citizen",
-  CONTRACTOR: "/login/contractor",
-  OFFICER: "/login/officer",
+  CITIZEN: "/login?role=CITIZEN",
+  CONTRACTOR: "/login?role=CONTRACTOR",
+  OFFICER: "/login?role=OFFICER",
   ADMIN: "/login/admin",
 };
 

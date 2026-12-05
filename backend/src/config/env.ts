@@ -15,6 +15,9 @@ const envSchema = z.object({
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1, 'SUPABASE_PUBLISHABLE_KEY is required'),
   SUPABASE_SECRET_KEY: z.string().min(1, 'SUPABASE_SECRET_KEY is required'),
   SEED_PASSWORD: z.string().optional(),
+  OFFICIAL_EMAIL_DOMAINS: z
+    .string()
+    .default('.gov.in,.nic.in,.ac.in,.edu.in'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

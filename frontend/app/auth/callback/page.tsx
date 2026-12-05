@@ -12,7 +12,11 @@ import {
   ROLE_LABELS,
   ROLE_LOGIN_ROUTE,
 } from "@/lib/client/navigation";
-import { resolveRoleFromSupabaseSession } from "@/lib/client/session";
+import {
+  completeRoleOnboarding,
+  type PublicRole,
+  resolveRoleFromSupabaseSession,
+} from "@/lib/client/session";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 // Deduplicate PKCE code exchanges across React 19 StrictMode double-invocations
@@ -50,10 +54,15 @@ function isRole(value: string | null): value is Role {
   );
 }
 
+function isPublicRole(value: Role | null): value is PublicRole {
+  return value === "CITIZEN" || value === "CONTRACTOR" || value === "OFFICER";
+}
+
 function AuthCallbackInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [backHref, setBackHref] = React.useState<string>("/login");
 
   React.useEffect(() => {
     let active = true;
@@ -65,12 +74,17 @@ function AuthCallbackInner() {
           : null;
       const intendedRole = isRole(intendedRaw) ? intendedRaw : null;
 
+      if (intendedRole) {
+        setBackHref(ROLE_LOGIN_ROUTE[intendedRole]);
+      }
+
       const oauthError = searchParams.get("error");
       const oauthErrorDescription = searchParams.get("error_description");
       if (oauthError) {
         const msg = oauthErrorDescription || oauthError;
-        const target = intendedRole ? ROLE_LOGIN_ROUTE[intendedRole] : "/";
-        router.replace(`${target}?error=${encodeURIComponent(msg)}`);
+        const target = intendedRole ? ROLE_LOGIN_ROUTE[intendedRole] : "/login";
+        const sep = target.includes("?") ? "&" : "?";
+        router.replace(`${target}${sep}error=${encodeURIComponent(msg)}`);
         return;
       }
 
@@ -90,7 +104,10 @@ function AuthCallbackInner() {
           }
         }
 
-        const verified = await resolveRoleFromSupabaseSession();
+        const verified = isPublicRole(intendedRole)
+          ? await completeRoleOnboarding(intendedRole)
+          : await resolveRoleFromSupabaseSession();
+
         if (!active) {
           return;
         }
@@ -101,9 +118,9 @@ function AuthCallbackInner() {
 
         if (intendedRole && verified.role !== intendedRole) {
           const mismatchMsg = `Your verified account role is "${ROLE_LABELS[verified.role]}", not "${ROLE_LABELS[intendedRole]}".`;
-          router.replace(
-            `${ROLE_LOGIN_ROUTE[intendedRole]}?error=${encodeURIComponent(mismatchMsg)}`,
-          );
+          const target = ROLE_LOGIN_ROUTE[intendedRole];
+          const sep = target.includes("?") ? "&" : "?";
+          router.replace(`${target}${sep}error=${encodeURIComponent(mismatchMsg)}`);
           return;
         }
 
@@ -116,6 +133,12 @@ function AuthCallbackInner() {
           err instanceof Error
             ? err.message
             : "Google sign-in could not be verified.";
+        if (intendedRole) {
+          const target = ROLE_LOGIN_ROUTE[intendedRole];
+          const sep = target.includes("?") ? "&" : "?";
+          router.replace(`${target}${sep}error=${encodeURIComponent(message)}`);
+          return;
+        }
         setErrorMessage(message);
       }
     }
@@ -143,7 +166,7 @@ function AuthCallbackInner() {
             </p>
             <button
               type="button"
-              onClick={() => router.replace("/")}
+              onClick={() => router.replace(backHref)}
               className="mt-5 inline-flex h-10 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-white"
             >
               Back to Sign in

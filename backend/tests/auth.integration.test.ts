@@ -213,6 +213,135 @@ describe('Phase 0D: Supabase Auth, JWT Verification, Profile Sync & RBAC', () =>
     expect(res.body.profile.approved).toBe(true);
   });
 
+  it('supports self-service onboarding for CONTRACTOR and official-domain OFFICER while blocking Gmail/ADMIN escalation', async () => {
+    // Reject ADMIN in onboard payload
+    const adminOnboard = await request(app)
+      .post('/api/auth/onboard')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ intended_role: 'ADMIN' });
+    expect(adminOnboard.status).toBe(400);
+
+    // Reject non-official email (@example.com) from OFFICER onboarding
+    const nonOfficialOfficer = await request(app)
+      .post('/api/auth/onboard')
+      .set('Authorization', `Bearer ${citizenToken}`)
+      .send({ intended_role: 'OFFICER' });
+    expect(nonOfficialOfficer.status).toBe(403);
+
+    // Official .ac.in user automatically becomes OFFICER with a ward
+    const officialEmail = `officer-${runId}@demo.ac.in`;
+    const officialUser = await createTempUser(officialEmail, { full_name: 'Official Demo' });
+    const officialToken = await signInAndGetToken(officialEmail);
+    const officialRes = await request(app)
+      .post('/api/auth/onboard')
+      .set('Authorization', `Bearer ${officialToken}`)
+      .send({ intended_role: 'OFFICER' });
+    expect(officialRes.status).toBe(200);
+    expect(officialRes.body.profile.id).toBe(officialUser.id);
+    expect(officialRes.body.profile.role).toBe('OFFICER');
+    expect(officialRes.body.profile.ward_id).toBeTruthy();
+    expect(officialRes.body.profile.approved).toBe(true);
+
+    // Contractor self-onboarding grants CONTRACTOR with approved = true
+    const ctrEmail = `self-ctr-${runId}@example.com`;
+    await createTempUser(ctrEmail, { full_name: 'Self Contractor' });
+    const ctrToken = await signInAndGetToken(ctrEmail);
+    const ctrRes = await request(app)
+      .post('/api/auth/onboard')
+      .set('Authorization', `Bearer ${ctrToken}`)
+      .send({ intended_role: 'CONTRACTOR' });
+    expect(ctrRes.status).toBe(200);
+    expect(ctrRes.body.profile.role).toBe('CONTRACTOR');
+    expect(ctrRes.body.profile.approved).toBe(true);
+
+    // Existing CONTRACTOR cannot switch role to OFFICER via onboard
+    const switchAttempt = await request(app)
+      .post('/api/auth/onboard')
+      .set('Authorization', `Bearer ${ctrToken}`)
+      .send({ intended_role: 'OFFICER' });
+    expect(switchAttempt.status).toBe(403);
+  });
+
+  it('creates accounts via POST /api/auth/signup without email confirmation and allows immediate sign-in', async () => {
+    const signupCitizenEmail = `signup-cit-${runId}@example.com`;
+    const signupOfficerEmail = `signup-off-${runId}@demo.ac.in`;
+
+    // Reject ADMIN signup
+    const adminSignup = await request(app)
+      .post('/api/auth/signup')
+      .send({
+        email: `bad-admin-${runId}@example.com`,
+        password: testPassword,
+        full_name: 'Bad Admin',
+        intended_role: 'ADMIN',
+      });
+    expect(adminSignup.status).toBe(400);
+
+    // Reject non-official email for OFFICER signup
+    const badOfficer = await request(app)
+      .post('/api/auth/signup')
+      .send({
+        email: signupCitizenEmail,
+        password: testPassword,
+        full_name: 'Fake Officer',
+        intended_role: 'OFFICER',
+      });
+    expect(badOfficer.status).toBe(403);
+
+    // Citizen signup succeeds immediately with email confirmed
+    const citRes = await request(app)
+      .post('/api/auth/signup')
+      .send({
+        email: signupCitizenEmail,
+        password: testPassword,
+        full_name: 'Instant Citizen',
+        intended_role: 'CITIZEN',
+      });
+    expect(citRes.status).toBe(201);
+    expect(citRes.body).toEqual({ ok: true, role: 'CITIZEN' });
+
+    // Duplicate email rejected with 409
+    const dupRes = await request(app)
+      .post('/api/auth/signup')
+      .send({
+        email: signupCitizenEmail,
+        password: testPassword,
+        full_name: 'Dup Citizen',
+        intended_role: 'CITIZEN',
+      });
+    expect(dupRes.status).toBe(409);
+
+    // Immediate password sign-in works with no email confirmation click
+    const citToken = await signInAndGetToken(signupCitizenEmail);
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${citToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.profile.role).toBe('CITIZEN');
+    createdUserIds.push(meRes.body.user.id);
+
+    // Official .ac.in OFFICER signup succeeds immediately
+    const offRes = await request(app)
+      .post('/api/auth/signup')
+      .send({
+        email: signupOfficerEmail,
+        password: testPassword,
+        full_name: 'Instant Officer',
+        intended_role: 'OFFICER',
+      });
+    expect(offRes.status).toBe(201);
+    expect(offRes.body).toEqual({ ok: true, role: 'OFFICER' });
+
+    const offToken = await signInAndGetToken(signupOfficerEmail);
+    const offMe = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${offToken}`);
+    expect(offMe.status).toBe(200);
+    expect(offMe.body.profile.role).toBe('OFFICER');
+    expect(offMe.body.profile.approved).toBe(true);
+    createdUserIds.push(offMe.body.user.id);
+  });
+
   it('invalidates the session on logout so the revoked JWT is rejected', async () => {
     const logoutRes = await request(app)
       .post('/api/auth/logout')
