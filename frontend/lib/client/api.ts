@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { shouldUseMock } from "@/lib/client/api-config";
+import { getAccessToken } from "@/lib/supabase/client";
 import {
   type AiAssessment,
   AiAssessmentSchema,
@@ -68,7 +69,15 @@ async function fetchJson<T>(
   schema: z.ZodType<T>,
   label: string,
 ): Promise<T> {
-  const response = await fetch(input, init);
+  const headers = new Headers(init?.headers);
+  if (!headers.has("Authorization")) {
+    const token = await getAccessToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
+  const response = await fetch(input, { ...init, headers });
   let body: unknown = null;
   try {
     body = await response.json();
@@ -393,4 +402,79 @@ export async function getDashboard(wardId?: string): Promise<DashboardData> {
     DashboardDataSchema,
     "GET /api/dashboard",
   );
+}
+
+const WardOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const AdminUserSchema = z.object({
+  id: z.string(),
+  email: z.string().nullable(),
+  full_name: z.string().nullable(),
+  avatar_url: z.string().nullable().optional(),
+  role: z.enum(["CITIZEN", "CONTRACTOR", "OFFICER", "ADMIN"]),
+  ward_id: z.string().nullable(),
+  approved: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string().optional(),
+});
+
+export type AdminUser = z.infer<typeof AdminUserSchema>;
+export type WardRecord = z.infer<typeof WardOptionSchema>;
+
+export async function getWards(): Promise<WardRecord[]> {
+  const res = await fetchJson(
+    "/api/wards",
+    { method: "GET" },
+    z.object({ wards: z.array(WardOptionSchema) }),
+    "GET /api/wards",
+  );
+  return res.wards;
+}
+
+export async function getAdminUsers(): Promise<AdminUser[]> {
+  const res = await fetchJson(
+    "/api/admin/users",
+    { method: "GET" },
+    z.object({ users: z.array(AdminUserSchema) }),
+    "GET /api/admin/users",
+  );
+  return res.users;
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  payload: {
+    role: "CITIZEN" | "CONTRACTOR" | "OFFICER" | "ADMIN";
+    ward_id?: string | null;
+    approved?: boolean;
+  },
+): Promise<AdminUser> {
+  const res = await fetchJson(
+    `/api/admin/users/${encodeURIComponent(userId)}/role`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    z.object({ profile: AdminUserSchema }),
+    "PATCH /api/admin/users/:id/role",
+  );
+  return res.profile;
+}
+
+export async function createAdminWard(name: string): Promise<WardRecord> {
+  const res = await fetchJson(
+    "/api/admin/wards",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    },
+    z.object({ ward: WardOptionSchema }),
+    "POST /api/admin/wards",
+  );
+  return res.ward;
 }

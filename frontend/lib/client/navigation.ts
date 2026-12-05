@@ -3,14 +3,21 @@ import type { Role } from "@/lib/client/contract";
 export interface NavItem {
   label: string;
   href: string;
-  icon: "home" | "plus" | "clipboard" | "wrench" | "barChart";
+  icon: "home" | "plus" | "clipboard" | "wrench" | "barChart" | "shield";
 }
 
 export const ROLE_HOME_ROUTE: Record<Role, string> = {
   CITIZEN: "/citizen/dashboard",
   CONTRACTOR: "/contractor/dashboard",
   OFFICER: "/officer/dashboard",
-  ADMIN: "/dashboard",
+  ADMIN: "/admin",
+};
+
+export const ROLE_LOGIN_ROUTE: Record<Role, string> = {
+  CITIZEN: "/login/citizen",
+  CONTRACTOR: "/login/contractor",
+  OFFICER: "/login/officer",
+  ADMIN: "/login/admin",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -33,6 +40,7 @@ export const ROLE_NAV_ITEMS: Record<Role, NavItem[]> = {
     { label: "Accountability", href: "/dashboard", icon: "barChart" },
   ],
   ADMIN: [
+    { label: "Admin Panel", href: "/admin", icon: "shield" },
     { label: "Accountability", href: "/dashboard", icon: "barChart" },
   ],
 };

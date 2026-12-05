@@ -1,0 +1,411 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type {
+  AiAssessment,
+  ComplaintItem,
+  LatestDecision,
+  TimelineEntry,
+} from '../../../types/api';
+import {
+  TIMELINE_STEPS,
+  type AiOutcome,
+  type CitizenResponseState,
+  type ComplaintStatus,
+  type OfficerDecision,
+} from '../../../types/enums';
+
+export const PHOTO_URL_EXPIRY_SECONDS = 600; // 10 minutes
+
+export interface ComplaintRow {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  ward_id: string;
+  status: ComplaintStatus;
+  created_at: string;
+}
+
+interface EvidenceRow {
+  id: string;
+  complaint_id: string;
+  evidence_type: 'REPORT' | 'BEFORE' | 'AFTER';
+  image_path: string;
+  created_at: string;
+}
+
+interface AssignmentRow {
+  id: string;
+  complaint_id: string;
+  assigned_at: string;
+}
+
+interface AiAssessmentRow {
+  id: string;
+  complaint_id: string;
+  before_evidence_id: string;
+  after_evidence_id: string;
+  outcome: AiOutcome;
+  reason: string;
+  same_location_confidence: 'LOW' | 'MEDIUM' | 'HIGH';
+  image_quality: { before: 'GOOD' | 'POOR'; after: 'GOOD' | 'POOR' };
+  limitations: string[];
+  severity: 'SMALL' | 'MEDIUM' | 'SEVERE' | null;
+  model: string;
+  created_at: string;
+}
+
+interface CitizenResponseRow {
+  id: string;
+  complaint_id: string;
+  response: 'FIXED' | 'PARTIALLY_FIXED' | 'NOT_FIXED';
+  created_at: string;
+}
+
+interface OfficerDecisionRow {
+  id: string;
+  complaint_id: string;
+  decision: OfficerDecision;
+  reason: string;
+  created_at: string;
+}
+
+interface ReopenEventRow {
+  id: string;
+  complaint_id: string;
+  created_at: string;
+}
+
+/**
+ * Explicit status-to-steps mapping table for the 7 timeline steps:
+ * [0] Submitted
+ * [1] Assigned
+ * [2] Repair in progress
+ * [3] Evidence submitted
+ * [4] AI checked
+ * [5] Citizen response
+ * [6] Officer decision
+ */
+export const STATUS_TIMELINE_MAP: Record<
+  ComplaintStatus,
+  { doneThrough: number; current: number | null }
+> = {
+  SUBMITTED: { doneThrough: 0, current: 1 },
+  ASSIGNED: { doneThrough: 1, current: 2 },
+  REASSIGNED: { doneThrough: 1, current: 2 }, // Steps from "Repair in progress" onward restart
+  IN_PROGRESS: { doneThrough: 2, current: 3 },
+  EVIDENCE_SUBMITTED: { doneThrough: 3, current: 4 },
+  AI_ASSESSED: { doneThrough: 4, current: 5 },
+  AWAITING_CITIZEN: { doneThrough: 4, current: 5 },
+  CITIZEN_ACCEPTS: { doneThrough: 5, current: 6 },
+  CITIZEN_REJECTS: { doneThrough: 5, current: 6 },
+  OFFICER_REVIEW: { doneThrough: 5, current: 6 },
+  DISPUTE_REVIEW: { doneThrough: 5, current: 6 },
+  FURTHER_REPAIR_REQUIRED: { doneThrough: 6, current: null },
+  VERIFIED_COMPLETE: { doneThrough: 6, current: null },
+};
+
+function buildTimeline(
+  complaint: ComplaintRow,
+  roundStartMs: number,
+  latestAssignmentAt: string | undefined,
+  roundBeforeAt: string | undefined,
+  roundAfterAt: string | undefined,
+  roundAiAt: string | undefined,
+  roundCitizenAt: string | undefined,
+  roundDecisionAt: string | undefined,
+): TimelineEntry[] {
+  const mapping = STATUS_TIMELINE_MAP[complaint.status];
+
+  const stepTimestamps: Array<string | undefined> = [
+    complaint.created_at,
+    latestAssignmentAt,
+    roundBeforeAt,
+    roundAfterAt,
+    roundAiAt,
+    roundCitizenAt,
+    roundDecisionAt,
+  ];
+
+  // Fallback for reopened round when latestAssignmentAt predates reopen
+  if (complaint.status === 'REASSIGNED' && !stepTimestamps[1] && roundStartMs > 0) {
+    stepTimestamps[1] = new Date(roundStartMs).toISOString();
+  }
+
+  return TIMELINE_STEPS.map((step, index) => {
+    if (index <= mapping.doneThrough) {
+      const at = stepTimestamps[index];
+      return at ? { step, status: 'DONE', at } : { step, status: 'DONE' };
+    }
+    if (mapping.current === index) {
+      return { step, status: 'CURRENT' };
+    }
+    return { step, status: 'PENDING' };
+  });
+}
+
+/**
+ * Creates signed URLs for unique storage paths through the caller's session
+ * so storage RLS applies. Uses batch `createSignedUrls` when available.
+ */
+export async function signEvidencePaths(
+  supabase: SupabaseClient,
+  paths: string[],
+): Promise<Map<string, string>> {
+  const uniquePaths = Array.from(new Set(paths.filter(Boolean)));
+  const urlMap = new Map<string, string>();
+  if (uniquePaths.length === 0) {
+    return urlMap;
+  }
+
+  const { data, error } = await supabase.storage
+    .from('evidence')
+    .createSignedUrls(uniquePaths, PHOTO_URL_EXPIRY_SECONDS);
+
+  if (error || !data) {
+    console.error('[storage] Failed signing evidence URLs:', error?.message);
+    return urlMap;
+  }
+
+  for (const item of data) {
+    if (item.path && item.signedUrl) {
+      urlMap.set(item.path, item.signedUrl);
+    }
+  }
+
+  return urlMap;
+}
+
+/**
+ * Hydrates ComplaintRow[] into contract ComplaintItem[] using batched queries.
+ * Never returns citizen_id, latitude, or longitude.
+ */
+export async function buildComplaintItems(
+  supabase: SupabaseClient,
+  complaints: ComplaintRow[],
+): Promise<ComplaintItem[]> {
+  if (complaints.length === 0) {
+    return [];
+  }
+
+  const ids = complaints.map((c) => c.id);
+
+  const [evRes, assignRes, aiRes, citRes, decRes, reopenRes] = await Promise.all([
+    supabase
+      .from('evidence')
+      .select('id, complaint_id, evidence_type, image_path, created_at')
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('assignments')
+      .select('id, complaint_id, assigned_at')
+      .in('complaint_id', ids)
+      .order('assigned_at', { ascending: false }),
+    supabase
+      .from('ai_assessments')
+      .select(
+        'id, complaint_id, before_evidence_id, after_evidence_id, outcome, reason, same_location_confidence, image_quality, limitations, severity, model, created_at',
+      )
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('citizen_responses')
+      .select('id, complaint_id, response, created_at')
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('officer_decisions')
+      .select('id, complaint_id, decision, reason, created_at')
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('reopen_events')
+      .select('id, complaint_id, created_at')
+      .in('complaint_id', ids)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  if (evRes.error) throw new Error(`evidence query failed: ${evRes.error.message}`);
+  if (assignRes.error) throw new Error(`assignments query failed: ${assignRes.error.message}`);
+  if (aiRes.error) throw new Error(`ai_assessments query failed: ${aiRes.error.message}`);
+  if (citRes.error) throw new Error(`citizen_responses query failed: ${citRes.error.message}`);
+  if (decRes.error) throw new Error(`officer_decisions query failed: ${decRes.error.message}`);
+  if (reopenRes.error) throw new Error(`reopen_events query failed: ${reopenRes.error.message}`);
+
+  const evidenceRows = (evRes.data ?? []) as EvidenceRow[];
+  const assignmentRows = (assignRes.data ?? []) as AssignmentRow[];
+  const aiRows = (aiRes.data ?? []) as AiAssessmentRow[];
+  const citizenRows = (citRes.data ?? []) as CitizenResponseRow[];
+  const decisionRows = (decRes.data ?? []) as OfficerDecisionRow[];
+  const reopenRows = (reopenRes.data ?? []) as ReopenEventRow[];
+
+  const evidenceById = new Map<string, EvidenceRow>();
+  const evidenceByComplaint = new Map<string, EvidenceRow[]>();
+  for (const row of evidenceRows) {
+    evidenceById.set(row.id, row);
+    const list = evidenceByComplaint.get(row.complaint_id) ?? [];
+    list.push(row);
+    evidenceByComplaint.set(row.complaint_id, list);
+  }
+
+  const latestAssignmentByComplaint = new Map<string, AssignmentRow>();
+  for (const row of assignmentRows) {
+    if (!latestAssignmentByComplaint.has(row.complaint_id)) {
+      latestAssignmentByComplaint.set(row.complaint_id, row);
+    }
+  }
+
+  const aiByComplaint = new Map<string, AiAssessmentRow[]>();
+  for (const row of aiRows) {
+    const list = aiByComplaint.get(row.complaint_id) ?? [];
+    list.push(row);
+    aiByComplaint.set(row.complaint_id, list);
+  }
+
+  const citizenByComplaint = new Map<string, CitizenResponseRow[]>();
+  for (const row of citizenRows) {
+    const list = citizenByComplaint.get(row.complaint_id) ?? [];
+    list.push(row);
+    citizenByComplaint.set(row.complaint_id, list);
+  }
+
+  const latestDecisionByComplaint = new Map<string, OfficerDecisionRow>();
+  for (const row of decisionRows) {
+    if (!latestDecisionByComplaint.has(row.complaint_id)) {
+      latestDecisionByComplaint.set(row.complaint_id, row);
+    }
+  }
+
+  const latestReopenByComplaint = new Map<string, ReopenEventRow>();
+  for (const row of reopenRows) {
+    if (!latestReopenByComplaint.has(row.complaint_id)) {
+      latestReopenByComplaint.set(row.complaint_id, row);
+    }
+  }
+
+  // Collect all evidence paths needed for signing in a single batch call
+  const pathsToSign: string[] = [];
+  for (const c of complaints) {
+    const evs = evidenceByComplaint.get(c.id) ?? [];
+    const report = evs.find((e) => e.evidence_type === 'REPORT');
+    if (report) pathsToSign.push(report.image_path);
+
+    const newestAfter = evs.find((e) => e.evidence_type === 'AFTER');
+    const cAi = aiByComplaint.get(c.id) ?? [];
+    const currentAi = newestAfter
+      ? cAi.find((a) => a.after_evidence_id === newestAfter.id)
+      : undefined;
+
+    if (currentAi) {
+      const beforeEv = evidenceById.get(currentAi.before_evidence_id);
+      const afterEv = evidenceById.get(currentAi.after_evidence_id);
+      if (beforeEv) pathsToSign.push(beforeEv.image_path);
+      if (afterEv) pathsToSign.push(afterEv.image_path);
+    }
+  }
+
+  const signedUrls = await signEvidencePaths(supabase, pathsToSign);
+
+  return complaints.map((c) => {
+    const evs = evidenceByComplaint.get(c.id) ?? [];
+    const report = evs.find((e) => e.evidence_type === 'REPORT');
+    const newestAfter = evs.find((e) => e.evidence_type === 'AFTER');
+    const newestBefore = evs.find((e) => e.evidence_type === 'BEFORE');
+
+    const latestReopen = latestReopenByComplaint.get(c.id);
+    const roundStartMs = latestReopen ? Date.parse(latestReopen.created_at) : 0;
+
+    // latest_ai: newest assessment made from the newest AFTER photo
+    const cAi = aiByComplaint.get(c.id) ?? [];
+    const currentAiRow = newestAfter
+      ? cAi.find((a) => a.after_evidence_id === newestAfter.id)
+      : undefined;
+
+    let latest_ai: AiAssessment | undefined;
+    if (currentAiRow) {
+      const beforeEv = evidenceById.get(currentAiRow.before_evidence_id);
+      const afterEv = evidenceById.get(currentAiRow.after_evidence_id);
+      latest_ai = {
+        id: currentAiRow.id,
+        complaint_id: currentAiRow.complaint_id,
+        outcome: currentAiRow.outcome,
+        reason: currentAiRow.reason,
+        same_location_confidence: currentAiRow.same_location_confidence,
+        image_quality: currentAiRow.image_quality,
+        limitations: Array.isArray(currentAiRow.limitations) ? currentAiRow.limitations : [],
+        severity: currentAiRow.severity ?? null,
+        requires_human_review: true,
+        model: currentAiRow.model,
+        created_at: currentAiRow.created_at,
+        before_photo_url: beforeEv ? (signedUrls.get(beforeEv.image_path) ?? '') : '',
+        after_photo_url: afterEv ? (signedUrls.get(afterEv.image_path) ?? '') : '',
+      };
+    }
+
+    // citizen_response: newest response created after newest AFTER photo
+    let citizen_response: CitizenResponseState | undefined;
+    let currentRoundCitizenAt: string | undefined;
+    if (newestAfter) {
+      const afterMs = Date.parse(newestAfter.created_at);
+      const cResponses = citizenByComplaint.get(c.id) ?? [];
+      const currentResp = cResponses.find((r) => Date.parse(r.created_at) >= afterMs);
+      if (currentResp) {
+        citizen_response = currentResp.response;
+        currentRoundCitizenAt = currentResp.created_at;
+      } else {
+        citizen_response = 'AWAITING_RESPONSE';
+      }
+    }
+
+    const latestDecRow = latestDecisionByComplaint.get(c.id);
+    const latest_decision: LatestDecision | undefined = latestDecRow
+      ? {
+          decision: latestDecRow.decision,
+          reason: latestDecRow.reason,
+          created_at: latestDecRow.created_at,
+        }
+      : undefined;
+
+    const roundBefore =
+      newestBefore && Date.parse(newestBefore.created_at) >= roundStartMs
+        ? newestBefore.created_at
+        : undefined;
+    const roundAfter =
+      newestAfter && Date.parse(newestAfter.created_at) >= roundStartMs
+        ? newestAfter.created_at
+        : undefined;
+    const roundAi =
+      currentAiRow && Date.parse(currentAiRow.created_at) >= roundStartMs
+        ? currentAiRow.created_at
+        : undefined;
+    const roundDecision =
+      latestDecRow && Date.parse(latestDecRow.created_at) >= roundStartMs
+        ? latestDecRow.created_at
+        : undefined;
+
+    const timeline = buildTimeline(
+      c,
+      roundStartMs,
+      latestAssignmentByComplaint.get(c.id)?.assigned_at,
+      roundBefore,
+      roundAfter,
+      roundAi,
+      currentRoundCitizenAt,
+      roundDecision,
+    );
+
+    return {
+      id: c.id,
+      title: c.title,
+      description: c.description,
+      category: c.category,
+      ward_id: c.ward_id,
+      status: c.status,
+      created_at: c.created_at,
+      photo_url: report ? (signedUrls.get(report.image_path) ?? '') : '',
+      ...(latest_ai ? { latest_ai } : {}),
+      ...(citizen_response ? { citizen_response } : {}),
+      ...(latest_decision ? { latest_decision } : {}),
+      timeline,
+    };
+  });
+}

@@ -113,4 +113,9 @@ Gates: T0+1h base ready. T0+3h first real slice (citizen submits, contractor see
 Mocks live only in `lib/mock/**`, match these shapes exactly, and are switched by `NEXT_PUBLIC_USE_MOCKS`. The flag must be false or removed in Vercel before T0+10h. A mock AI result must never appear in the demo.
 
 ## 10. Change log
-(Add a line whenever the contract changes: date, what changed, who agreed.)
+- 2026-12-05 (Phase 0B): `GET /api/complaints?id=` returns `{ complaint: ComplaintItem }` (matches `frontend/lib/client/api.ts` `ComplaintDetailEnvelopeSchema`), or 404 when not visible to the caller.
+- 2026-12-05 (Phase 0B): `id` in POST responses (`/api/complaints`, `/api/assignments`, `/api/evidence`, `/api/citizen-response`, `/api/officer-decision`) is the newly created row ID, and `status` is the complaint's resulting status.
+- 2026-12-05 (Phase 0B): Complaint categories are stored uppercase (`ROAD`, `DRAINAGE`, `FOOTPATH`, `STREETLIGHT`); backend input schema accepts Title Case or uppercase and normalizes to uppercase.
+- 2026-12-05 (Phase 0B): Timeline `step` names are frozen to the 7 labels in Section 6 (`Submitted`, `Assigned`, `Repair in progress`, `Evidence submitted`, `AI checked`, `Citizen response`, `Officer decision`).
+- 2026-12-05 (Phase 0B): `POST /api/evidence` response includes optional `warning?: string` for duplicate image hash detection.
+- 2026-12-05 (Phase 0B): Added auth inspection & admin role assignment endpoints (`GET /api/auth/me`, `POST /api/auth/logout`, `PATCH /api/admin/users/:id/role`) for Supabase Google OAuth & RBAC integration.

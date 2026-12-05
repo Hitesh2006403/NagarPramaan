@@ -7,7 +7,7 @@ import { ShieldAlert } from "lucide-react";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { type Role } from "@/lib/client/contract";
-import { ROLE_HOME_ROUTE } from "@/lib/client/navigation";
+import { ROLE_HOME_ROUTE, ROLE_LOGIN_ROUTE } from "@/lib/client/navigation";
 import { useSession } from "@/lib/client/session";
 
 export function AccessDeniedState({
@@ -55,7 +55,11 @@ export function RoleGuard({
       return;
     }
     if (isSignedOut) {
-      router.replace("/login");
+      const target =
+        allowedRoles.length === 1 && allowedRoles[0]
+          ? ROLE_LOGIN_ROUTE[allowedRoles[0]]
+          : "/login/officer";
+      router.replace(target);
       return;
     }
     if (role && !allowedRoles.includes(role)) {

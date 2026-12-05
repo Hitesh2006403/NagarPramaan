@@ -3,6 +3,7 @@
 **/.next/
 **/out/
 **/build/
+**/dist/
 **/coverage/
 
 # Local environment secrets

@@ -38,3 +38,26 @@ yarn-install-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+
+# Dependencies & build artifacts
+**/node_modules/
+**/.next/
+**/out/
+**/build/
+**/coverage/
+
+# Local environment secrets
+.env
+**/.env
+.env*.local
+**/.env*.local
+
+# TypeScript & caches
+**/*.tsbuildinfo
+**/next-env.d.ts
+.vercel
+**/.vercel
+.DS_Store
+*.pem
+npm-debug.log*

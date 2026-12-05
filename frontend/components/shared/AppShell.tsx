@@ -9,6 +9,7 @@ import {
   Home,
   LogOut,
   PlusCircle,
+  Shield,
   ShieldCheck,
   WifiOff,
   Wrench,
@@ -18,6 +19,7 @@ import { ROLES, type Role } from "@/lib/client/contract";
 import {
   ROLE_HOME_ROUTE,
   ROLE_LABELS,
+  ROLE_LOGIN_ROUTE,
   ROLE_NAV_ITEMS,
   type NavItem,
 } from "@/lib/client/navigation";
@@ -36,6 +38,8 @@ function NavIcon({ icon }: { icon: NavItem["icon"] }) {
       return <Wrench className="h-4 w-4" aria-hidden="true" />;
     case "barChart":
       return <BarChart3 className="h-4 w-4" aria-hidden="true" />;
+    case "shield":
+      return <Shield className="h-4 w-4" aria-hidden="true" />;
   }
 }
 
@@ -67,7 +71,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
 
   const handleSignOut = async () => {
     await signOut();
-    router.push("/login");
+    router.push(ROLE_LOGIN_ROUTE[activeRole]);
   };
 
   const handleMockRoleSwitch = (nextRole: Role) => {

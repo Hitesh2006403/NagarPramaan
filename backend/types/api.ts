@@ -1,0 +1,321 @@
+import { z } from 'zod';
+import {
+  AiOutcomeSchema,
+  CitizenResponseInputSchema,
+  CitizenResponseStateSchema,
+  ComplaintCategorySchema,
+  ComplaintStatusSchema,
+  EvidenceTypeSchema,
+  OfficerDecisionSchema,
+  RoleSchema,
+} from './enums';
+
+export * from './enums';
+
+/**
+ * Shared Zod schemas & inferred TypeScript types for NagarPramaan API.
+ * Browser-safe: imports only Zod and ./enums (no server modules).
+ */
+
+const isoTimestampSchema = z.string().datetime({ offset: true }).or(z.string().min(1));
+
+// Accepts uppercase ('ROAD') or frontend Title Case ('Road') and normalizes to uppercase DB value.
+export const NormalizedComplaintCategorySchema = z
+  .string()
+  .trim()
+  .transform((val) => val.toUpperCase())
+  .pipe(ComplaintCategorySchema);
+
+// ============================================================================
+// Core shapes (Section 3 of shared/API_CONTRACT.md)
+// ============================================================================
+
+export const AiAssessmentSchema = z.object({
+  id: z.string(),
+  complaint_id: z.string(),
+  outcome: AiOutcomeSchema,
+  reason: z.string(),
+  same_location_confidence: z.enum(['LOW', 'MEDIUM', 'HIGH']),
+  image_quality: z.object({
+    before: z.enum(['GOOD', 'POOR']),
+    after: z.enum(['GOOD', 'POOR']),
+  }),
+  limitations: z.array(z.string()),
+  severity: z.enum(['SMALL', 'MEDIUM', 'SEVERE']).nullable(),
+  requires_human_review: z.literal(true),
+  model: z.string(),
+  created_at: isoTimestampSchema,
+  before_photo_url: z.string(),
+  after_photo_url: z.string(),
+});
+export type AiAssessment = z.infer<typeof AiAssessmentSchema>;
+
+export const TimelineEntrySchema = z.object({
+  step: z.string(),
+  status: z.enum(['DONE', 'CURRENT', 'PENDING']),
+  at: isoTimestampSchema.optional(),
+});
+export type TimelineEntry = z.infer<typeof TimelineEntrySchema>;
+
+export const LatestDecisionSchema = z.object({
+  decision: OfficerDecisionSchema,
+  reason: z.string(),
+  created_at: isoTimestampSchema,
+});
+export type LatestDecision = z.infer<typeof LatestDecisionSchema>;
+
+export const ComplaintItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  category: z.string(),
+  ward_id: z.string(),
+  status: ComplaintStatusSchema,
+  created_at: isoTimestampSchema,
+  photo_url: z.string(),
+  latest_ai: AiAssessmentSchema.optional(),
+  citizen_response: CitizenResponseStateSchema.optional(),
+  latest_decision: LatestDecisionSchema.optional(),
+  timeline: z.array(TimelineEntrySchema),
+});
+export type ComplaintItem = z.infer<typeof ComplaintItemSchema>;
+
+export const JobItemSchema = z.object({
+  id: z.string(),
+  complaint_id: z.string(),
+  title: z.string(),
+  ward_id: z.string(),
+  status: ComplaintStatusSchema,
+  before_photo_url: z.string(),
+  reopen_reason: z.string().optional(),
+});
+export type JobItem = z.infer<typeof JobItemSchema>;
+
+export const AuditEventSchema = z.object({
+  complaint_id: z.string(),
+  sequence: z.number(),
+  actor_id: z.string(),
+  actor_role: RoleSchema,
+  action: z.string(),
+  payload_hash: z.string(),
+  previous_hash: z.string(),
+  current_hash: z.string(),
+  created_at: isoTimestampSchema,
+});
+export type AuditEvent = z.infer<typeof AuditEventSchema>;
+
+export const DashboardDataSchema = z.object({
+  period: z.object({
+    from: z.string(),
+    to: z.string(),
+  }),
+  counts: z.object({
+    total: z.number(),
+    claimed_complete: z.number(),
+    verified_complete: z.number(),
+    further_repair_required: z.number(),
+    evidence_insufficient: z.number(),
+    awaiting_citizen_response: z.number(),
+    disputes_under_review: z.number(),
+  }),
+  verified_closure_rate: z.object({
+    numerator: z.number(),
+    denominator: z.number(),
+    percent: z.number().finite().nullable(),
+  }),
+  by_ward: z.array(
+    z.object({
+      ward_id: z.string(),
+      ward_name: z.string(),
+      numerator: z.number(),
+      denominator: z.number(),
+    }),
+  ),
+  simulated: z.boolean(),
+});
+export type DashboardData = z.infer<typeof DashboardDataSchema>;
+
+// ============================================================================
+// Endpoint responses (Section 2 of shared/API_CONTRACT.md)
+// ============================================================================
+
+export const CreateComplaintResponseSchema = z.object({
+  id: z.string(),
+  status: z.literal('SUBMITTED'),
+});
+export type CreateComplaintResponse = z.infer<typeof CreateComplaintResponseSchema>;
+
+export const GetComplaintsResponseSchema = z.object({
+  complaints: z.array(ComplaintItemSchema),
+});
+export type GetComplaintsResponse = z.infer<typeof GetComplaintsResponseSchema>;
+
+// Matches frontend/lib/client/api.ts ComplaintDetailEnvelopeSchema
+export const GetComplaintDetailResponseSchema = z.object({
+  complaint: ComplaintItemSchema,
+});
+export type GetComplaintDetailResponse = z.infer<
+  typeof GetComplaintDetailResponseSchema
+>;
+
+export const ContractorOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+export type ContractorOption = z.infer<typeof ContractorOptionSchema>;
+
+export const GetAssignmentsResponseSchema = z.object({
+  complaints: z.array(ComplaintItemSchema),
+  contractors: z.array(ContractorOptionSchema),
+});
+export type GetAssignmentsResponse = z.infer<typeof GetAssignmentsResponseSchema>;
+
+export const AssignContractorResponseSchema = z.object({
+  id: z.string(),
+  status: z.literal('ASSIGNED'),
+});
+export type AssignContractorResponse = z.infer<
+  typeof AssignContractorResponseSchema
+>;
+
+export const GetContractorJobsResponseSchema = z.object({
+  jobs: z.array(JobItemSchema),
+});
+export type GetContractorJobsResponse = z.infer<
+  typeof GetContractorJobsResponseSchema
+>;
+
+export const UploadEvidenceResponseSchema = z.object({
+  id: z.string(),
+  image_hash: z.string(),
+  status: ComplaintStatusSchema,
+  warning: z.string().optional(),
+});
+export type UploadEvidenceResponse = z.infer<typeof UploadEvidenceResponseSchema>;
+
+export const CitizenResponseResultSchema = z.object({
+  id: z.string(),
+  status: ComplaintStatusSchema,
+});
+export type CitizenResponseResult = z.infer<typeof CitizenResponseResultSchema>;
+
+export const OfficerDecisionResultSchema = z.object({
+  id: z.string(),
+  status: ComplaintStatusSchema,
+});
+export type OfficerDecisionResult = z.infer<typeof OfficerDecisionResultSchema>;
+
+export const ReopenResultSchema = z.object({
+  status: z.literal('REASSIGNED'),
+});
+export type ReopenResult = z.infer<typeof ReopenResultSchema>;
+
+export const GetAuditResponseSchema = z.object({
+  events: z.array(AuditEventSchema),
+  chain_valid: z.boolean(),
+});
+export type GetAuditResponse = z.infer<typeof GetAuditResponseSchema>;
+
+export const ApiErrorBodySchema = z.object({
+  error: z.string(),
+});
+export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
+
+// ============================================================================
+// Request schemas (Section 2 of shared/API_CONTRACT.md)
+// ============================================================================
+
+export const CreateComplaintInputSchema = z.object({
+  title: z.string().trim().min(3, 'Title must be at least 3 characters').max(200),
+  description: z
+    .string()
+    .trim()
+    .min(10, 'Description must be at least 10 characters')
+    .max(2000),
+  category: NormalizedComplaintCategorySchema,
+  ward_id: z.string().uuid('ward_id must be a valid UUID'),
+  latitude: z.coerce.number().finite().min(-90).max(90).optional(),
+  longitude: z.coerce.number().finite().min(-180).max(180).optional(),
+  consent_version: z.string().trim().min(1, 'consent_version is required').max(64),
+});
+export type CreateComplaintInput = z.infer<typeof CreateComplaintInputSchema>;
+
+export const AssignContractorInputSchema = z.object({
+  complaint_id: z.string().min(1),
+  contractor_id: z.string().min(1),
+});
+export type AssignContractorInput = z.infer<typeof AssignContractorInputSchema>;
+
+export const UploadEvidenceInputSchema = z.object({
+  complaint_id: z.string().uuid('complaint_id must be a valid UUID'),
+  evidence_type: EvidenceTypeSchema.refine(
+    (val) => val === 'BEFORE' || val === 'AFTER',
+    { message: 'evidence_type must be BEFORE or AFTER' },
+  ),
+  captured_at: z.string().datetime({ offset: true }),
+  idempotency_key: z.string().uuid('idempotency_key must be a valid UUID'),
+  latitude: z.coerce.number().finite().min(-90).max(90).optional(),
+  longitude: z.coerce.number().finite().min(-180).max(180).optional(),
+  gps_accuracy: z.coerce.number().finite().min(0).optional(),
+});
+export type UploadEvidenceInput = z.infer<typeof UploadEvidenceInputSchema>;
+
+export const AiCompareInputSchema = z.object({
+  complaint_id: z.string().min(1),
+});
+export type AiCompareInput = z.infer<typeof AiCompareInputSchema>;
+
+export const CitizenResponsePayloadSchema = z.object({
+  complaint_id: z.string().min(1),
+  response: CitizenResponseInputSchema,
+  comment: z.string().trim().max(1000).optional(),
+});
+export type CitizenResponsePayload = z.infer<typeof CitizenResponsePayloadSchema>;
+
+export const OfficerDecisionPayloadSchema = z.object({
+  complaint_id: z.string().min(1),
+  decision: OfficerDecisionSchema,
+  reason: z.string().trim().min(1, 'Reason is required').max(2000),
+});
+export type OfficerDecisionPayload = z.infer<typeof OfficerDecisionPayloadSchema>;
+
+export const ReopenPayloadSchema = z.object({
+  complaint_id: z.string().min(1),
+  reason: z.string().trim().min(1, 'Reason is required').max(2000),
+});
+export type ReopenPayload = z.infer<typeof ReopenPayloadSchema>;
+
+// ============================================================================
+// Auth & Profile schemas (Google OAuth + Role Authorization)
+// ============================================================================
+
+export const UserProfileSchema = z.object({
+  id: z.string().uuid(),
+  email: z.string().email().nullable(),
+  full_name: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  role: RoleSchema,
+  ward_id: z.string().uuid().nullable(),
+  approved: z.boolean(),
+  created_at: isoTimestampSchema,
+  updated_at: isoTimestampSchema,
+});
+export type UserProfile = z.infer<typeof UserProfileSchema>;
+
+export const AuthMeResponseSchema = z.object({
+  user: z.object({
+    id: z.string().uuid(),
+    email: z.string().email().nullable(),
+    provider: z.string().nullable(),
+  }),
+  profile: UserProfileSchema,
+});
+export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
+
+export const AdminAssignRoleInputSchema = z.object({
+  user_id: z.string().uuid('user_id must be a valid UUID'),
+  role: RoleSchema,
+  ward_id: z.string().uuid().nullable().optional(),
+  approved: z.boolean().optional(),
+});
+export type AdminAssignRoleInput = z.infer<typeof AdminAssignRoleInputSchema>;

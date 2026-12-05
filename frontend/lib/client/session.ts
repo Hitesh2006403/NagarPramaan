@@ -4,6 +4,10 @@ import * as React from "react";
 import { USE_MOCKS_MASTER } from "@/lib/client/api-config";
 import { type Role } from "@/lib/client/contract";
 import { ROLE_LABELS } from "@/lib/client/navigation";
+import {
+  getSupabaseBrowserClient,
+  signInWithGoogle as startGoogleOAuth,
+} from "@/lib/supabase/client";
 
 const MOCK_ROLE_KEY = "nagarpramaan_mock_role";
 const MOCK_AUTH_KEY = "nagarpramaan_mock_signed_in";
@@ -15,6 +19,7 @@ export interface SessionState {
   isLoading: boolean;
   isSignedOut: boolean;
   signInWithPassword: (email: string, password: string) => Promise<Role>;
+  signInWithGoogle: () => Promise<void>;
   signInAsMockRole: (role: Role) => void;
   signOut: () => Promise<void>;
 }
@@ -29,17 +34,61 @@ function isValidRole(value: unknown): value is Role {
 }
 
 /**
- * Isolated role lookup for real Supabase sessions (Gap 3).
- * Once Member B delivers `lib/supabase/client.ts` and confirms where the role lives
- * (e.g. `user.app_metadata.role` or a profile lookup), update only this function.
+ * Verifies the active Supabase session against the NagarPramaan backend (`/api/auth/me`)
+ * and returns the database-verified role and display name.
+ * Never trusts Google email or client-side metadata for authorization.
  */
 export async function resolveRoleFromSupabaseSession(): Promise<{
   role: Role;
   displayName: string | null;
 }> {
-  throw new Error(
-    "role source not confirmed with backend: lib/supabase/client is not integrated yet",
-  );
+  const supabase = getSupabaseBrowserClient();
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.getSession();
+
+  if (sessionError) {
+    throw new Error(sessionError.message);
+  }
+
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) {
+    throw new Error("No active session");
+  }
+
+  const response = await fetch("/api/auth/me", {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    let message = "Unable to verify session with backend";
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body?.error) {
+        message = body.error;
+      }
+    } catch {
+      // ignore parse failure
+    }
+    throw new Error(message);
+  }
+
+  const data = (await response.json()) as {
+    user?: { email?: string | null };
+    profile?: { role?: unknown; full_name?: string | null; email?: string | null };
+  };
+
+  if (!data?.profile || !isValidRole(data.profile.role)) {
+    throw new Error("Invalid role returned by backend");
+  }
+
+  return {
+    role: data.profile.role,
+    displayName:
+      data.profile.full_name ?? data.profile.email ?? data.user?.email ?? null,
+  };
 }
 
 function readMockSession(): { role: Role | null; isSignedOut: boolean } {
@@ -93,9 +142,28 @@ export function useSession(): SessionState {
     };
     window.addEventListener(SESSION_CHANGE_EVENT, handler);
     window.addEventListener("storage", handler);
+
+    let unsubscribeAuth: (() => void) | undefined;
+    if (
+      !USE_MOCKS_MASTER &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    ) {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const { data } = supabase.auth.onAuthStateChange(() => {
+          void sync();
+        });
+        unsubscribeAuth = () => data.subscription.unsubscribe();
+      } catch {
+        // ignore if env not configured yet
+      }
+    }
+
     return () => {
       window.removeEventListener(SESSION_CHANGE_EVENT, handler);
       window.removeEventListener("storage", handler);
+      unsubscribeAuth?.();
     };
   }, [sync]);
 
@@ -128,20 +196,58 @@ export function useSession(): SessionState {
         return inferred;
       }
 
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        throw new Error(error.message || "Invalid email or password.");
+      }
+
       const real = await resolveRoleFromSupabaseSession();
       setRole(real.role);
       setDisplayName(real.displayName);
+      notifySessionChange();
       return real.role;
     },
     [signInAsMockRole],
   );
 
+  const signInWithGoogle = React.useCallback(async () => {
+    if (USE_MOCKS_MASTER) {
+      signInAsMockRole("CITIZEN");
+      return;
+    }
+    await startGoogleOAuth();
+  }, [signInAsMockRole]);
+
   const signOut = React.useCallback(async () => {
     if (typeof window !== "undefined") {
       window.sessionStorage.removeItem(MOCK_AUTH_KEY);
       window.sessionStorage.removeItem(MOCK_ROLE_KEY);
-      notifySessionChange();
     }
+
+    if (!USE_MOCKS_MASTER) {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (token) {
+          await fetch("/api/auth/logout", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+        }
+        await supabase.auth.signOut();
+      } catch {
+        // Ensure local state still clears cleanly
+      }
+    }
+
+    notifySessionChange();
     setRole(null);
     setDisplayName(null);
   }, []);
@@ -152,6 +258,7 @@ export function useSession(): SessionState {
     isLoading,
     isSignedOut: !isLoading && role === null,
     signInWithPassword,
+    signInWithGoogle,
     signInAsMockRole,
     signOut,
   };
