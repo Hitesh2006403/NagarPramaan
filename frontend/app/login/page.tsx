@@ -12,13 +12,16 @@ import {
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { INTENDED_ROLE_STORAGE_KEY } from "@/components/auth/RoleLoginView";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { useI18n } from "@/components/shared/LanguageProvider";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { USE_MOCKS_MASTER } from "@/lib/client/api-config";
-import { ROLE_HOME_ROUTE, ROLE_LABELS } from "@/lib/client/navigation";
+import { ROLE_HOME_ROUTE } from "@/lib/client/navigation";
 import { ROLE_THEMES } from "@/lib/client/role-theme";
 import { type PublicRole, useSession } from "@/lib/client/session";
+import { PORTAL_NAMES_I18N, ROLE_LABELS_I18N } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 const PUBLIC_TABS: Array<{
@@ -108,6 +111,7 @@ function UnifiedLoginInner() {
   const activeTab =
     PUBLIC_TABS.find((t) => t.role === selectedRole) ?? PUBLIC_TABS[0]!;
   const roleTheme = ROLE_THEMES[selectedRole];
+  const { lang, t } = useI18n();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,7 +139,7 @@ function UnifiedLoginInner() {
       const signedInRole = await signInWithPassword(email, password, selectedRole);
       if (signedInRole !== selectedRole) {
         setError(
-          `This account is registered as "${ROLE_LABELS[signedInRole]}", not "${ROLE_LABELS[selectedRole]}".`,
+          `This account is registered as "${ROLE_LABELS_I18N[lang][signedInRole]}", not "${ROLE_LABELS_I18N[lang][selectedRole]}".`,
         );
         return;
       }
@@ -195,20 +199,28 @@ function UnifiedLoginInner() {
 
             <div className="space-y-2.5 pt-4">
               <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
-                Say it. Fix it. Prove it.
+                {t("brandTagline")}
               </p>
               <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
-                {roleTheme.portalName}
+                {PORTAL_NAMES_I18N[lang][selectedRole]}
               </h1>
               <p className="text-sm leading-relaxed text-white/85">
-                {activeTab.subtitle}
+                {lang === "kn"
+                  ? selectedRole === "CITIZEN"
+                    ? "ನೇರ ಕ್ಯಾಮೆರಾ GPS ಸಾಕ್ಷ್ಯದೊಂದಿಗೆ ದೂರು ಸಲ್ಲಿಸಿ ಮತ್ತು ಪೂರ್ಣಗೊಂಡ ದುರಸ್ತಿಗಳನ್ನು ದೃಢೀಕರಿಸಿ."
+                    : selectedRole === "CONTRACTOR"
+                      ? "ಪುರಸಭೆ ಕೆಲಸದ ಆದೇಶಗಳನ್ನು ಪಡೆಯಿರಿ ಮತ್ತು ದುರಸ್ತಿಗೂ ಮೊದಲು ಮತ್ತು ನಂತರದ ಸಾಕ್ಷ್ಯ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ."
+                      : "ವಾರ್ಡ್ ದುರಸ್ತಿಗಳನ್ನು ನಿಯೋಜಿಸಿ, ಫೋಟೋ ಸಾಕ್ಷ್ಯ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಅಂತಿಮ ನಿರ್ಣಯ ದಾಖಲಿಸಿ."
+                  : activeTab.subtitle}
               </p>
             </div>
           </div>
 
           <p className="mt-8 text-xs text-white/70">
             {selectedRole === "OFFICER"
-              ? "Official email required (.gov.in, .nic.in, .ac.in, .edu.in)"
+              ? lang === "kn"
+                ? "ಅಧಿಕೃತ ಇಮೇಲ್ ಅಗತ್ಯವಿದೆ (.gov.in, .nic.in, .ac.in, .edu.in)"
+                : "Official email required (.gov.in, .nic.in, .ac.in, .edu.in)"
               : "NagarPramaan"}
           </p>
         </section>
@@ -218,9 +230,12 @@ function UnifiedLoginInner() {
           <CardContent className="flex h-full flex-col justify-center p-6 sm:p-9">
             {/* Role switcher tabs (Citizen / Contractor / Ward Officer) */}
             <div className="mb-5">
-              <span className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
-                Select Portal
-              </span>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
+                  {t("selectPortal")}
+                </span>
+                <LanguageSwitcher compact />
+              </div>
               <div
                 role="tablist"
                 aria-label="Select your role"
@@ -249,7 +264,7 @@ function UnifiedLoginInner() {
                       )}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{tab.label}</span>
+                      <span className="truncate">{ROLE_LABELS_I18N[lang][tab.role]}</span>
                     </button>
                   );
                 })}
@@ -279,7 +294,7 @@ function UnifiedLoginInner() {
                       : "text-foreground-secondary hover:bg-surface/60 hover:text-foreground",
                   )}
                 >
-                  Sign in
+                  {t("signIn")}
                 </button>
                 <button
                   type="button"
@@ -297,15 +312,15 @@ function UnifiedLoginInner() {
                       : "text-foreground-secondary hover:bg-surface/60 hover:text-foreground",
                   )}
                 >
-                  Create account
+                  {t("createAccount")}
                 </button>
               </div>
 
               <div>
                 <h2 className="font-heading text-xl font-bold text-foreground">
                   {mode === "signin"
-                    ? `${activeTab.label} Sign in`
-                    : `Create ${activeTab.label} account`}
+                    ? `${ROLE_LABELS_I18N[lang][selectedRole]} · ${t("signIn")}`
+                    : `${t("createAccountFor")} ${ROLE_LABELS_I18N[lang][selectedRole]}`}
                 </h2>
               </div>
             </div>
@@ -314,8 +329,8 @@ function UnifiedLoginInner() {
               <div className="mb-4 space-y-2.5 rounded-xl border border-status-amber-border bg-status-amber-bg p-3.5 text-xs text-status-amber-fg">
                 <p className="font-medium">
                   Currently signed in as{" "}
-                  <strong>{ROLE_LABELS[currentRole]}</strong>. Sign out to switch
-                  into the {activeTab.label} portal.
+                  <strong>{ROLE_LABELS_I18N[lang][currentRole]}</strong>. Sign out to switch
+                  into the {ROLE_LABELS_I18N[lang][selectedRole]} portal.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -323,7 +338,7 @@ function UnifiedLoginInner() {
                     size="sm"
                     onClick={() => router.replace(ROLE_HOME_ROUTE[currentRole])}
                   >
-                    Go to {ROLE_LABELS[currentRole]} home
+                    Go to {ROLE_LABELS_I18N[lang][currentRole]}
                   </Button>
                   <Button
                     type="button"
@@ -334,7 +349,7 @@ function UnifiedLoginInner() {
                       void signOut();
                     }}
                   >
-                    Sign out
+                    {t("signOut")}
                   </Button>
                 </div>
               </div>
@@ -347,7 +362,7 @@ function UnifiedLoginInner() {
                     htmlFor="login-name"
                     className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                   >
-                    Full name
+                    {t("fullName")}
                   </label>
                   <input
                     id="login-name"
@@ -366,7 +381,7 @@ function UnifiedLoginInner() {
                   htmlFor="login-email"
                   className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                 >
-                  Email address
+                  {t("emailAddress")}
                 </label>
                 <input
                   id="login-email"
@@ -388,7 +403,7 @@ function UnifiedLoginInner() {
                   htmlFor="login-password"
                   className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                 >
-                  Password
+                  {t("password")}
                 </label>
                 <div className="relative">
                   <input
@@ -442,11 +457,11 @@ function UnifiedLoginInner() {
               >
                 {submitting
                   ? mode === "signup"
-                    ? "Creating account..."
-                    : "Signing in..."
+                    ? `${t("createAccount")}...`
+                    : `${t("signIn")}...`
                   : mode === "signup"
-                    ? `Create ${activeTab.label} account`
-                    : `Sign in to ${activeTab.label} Portal`}
+                    ? `${t("createAccountFor")} ${ROLE_LABELS_I18N[lang][selectedRole]}`
+                    : `${t("signInTo")} ${PORTAL_NAMES_I18N[lang][selectedRole]}`}
               </Button>
             </form>
 
@@ -454,7 +469,7 @@ function UnifiedLoginInner() {
               <div className="relative my-3.5 flex items-center">
                 <div className="flex-grow border-t border-border" />
                 <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
-                  or continue with
+                  {t("orContinueWith")}
                 </span>
                 <div className="flex-grow border-t border-border" />
               </div>

@@ -16,18 +16,24 @@ import {
   Wrench,
 } from "lucide-react";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { useI18n } from "@/components/shared/LanguageProvider";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { getInitials } from "@/components/shared/ProfileBannerCard";
 import { USE_MOCKS_MASTER } from "@/lib/client/api-config";
 import { ROLES, type Role } from "@/lib/client/contract";
 import {
   ROLE_HOME_ROUTE,
-  ROLE_LABELS,
   ROLE_LOGIN_ROUTE,
   ROLE_NAV_ITEMS,
   type NavItem,
 } from "@/lib/client/navigation";
 import { ROLE_THEMES } from "@/lib/client/role-theme";
 import { useSession } from "@/lib/client/session";
+import {
+  getNavLabel,
+  PORTAL_NAMES_I18N,
+  ROLE_LABELS_I18N,
+} from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 function NavIcon({ icon }: { icon: NavItem["icon"] }) {
@@ -76,6 +82,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
   const activeRole: Role = sessionRole ?? expectedRole ?? "CITIZEN";
   const roleTheme = ROLE_THEMES[activeRole];
   const navItems = ROLE_NAV_ITEMS[activeRole] ?? [];
+  const { lang, t } = useI18n();
 
   const handleSignOut = async () => {
     await signOut();
@@ -96,11 +103,13 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
               href={ROLE_HOME_ROUTE[activeRole]}
               className="shrink-0 focus-visible:outline-2 focus-visible:outline-primary rounded-xl"
             >
-              <BrandLogo subtitle={roleTheme.portalName} />
+              <BrandLogo subtitle={PORTAL_NAMES_I18N[lang][activeRole]} />
             </Link>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <LanguageSwitcher compact />
+
             <Link
               href="/profile"
               className="hidden sm:inline-flex items-center gap-2 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
@@ -140,7 +149,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
+                    {ROLE_LABELS_I18N[lang][r]}
                   </option>
                 ))}
               </select>
@@ -152,18 +161,18 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                 )}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-                {ROLE_LABELS[activeRole]}
+                {ROLE_LABELS_I18N[lang][activeRole]}
               </span>
             )}
 
             <button
               type="button"
               onClick={handleSignOut}
-              aria-label="Sign out"
+              aria-label={t("signOut")}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:bg-muted hover:text-foreground cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign out</span>
+              <span className="hidden sm:inline">{t("signOut")}</span>
             </button>
           </div>
         </div>
@@ -176,7 +185,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
         >
           <span className="inline-flex items-center gap-1.5">
             <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-            You are offline. Reconnect to submit changes.
+            {t("offlineAlert")}
           </span>
         </div>
       ) : null}
@@ -191,7 +200,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
               <div className="rounded-2xl border border-border bg-surface p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                 <div className="mb-2 px-2.5 pt-1">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
-                    Workspace
+                    {t("workspace")}
                   </p>
                 </div>
                 <nav className="flex flex-col gap-1">
@@ -211,7 +220,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                         )}
                       >
                         <NavIcon icon={item.icon} />
-                        <span>{item.label}</span>
+                        <span>{getNavLabel(item.href, item.label, lang)}</span>
                       </Link>
                     );
                   })}
@@ -224,10 +233,10 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                     className={cn("h-4 w-4 shrink-0", roleTheme.accentText)}
                     aria-hidden="true"
                   />
-                  <span>Evidence Integrity</span>
+                  <span>{t("evidenceIntegrity")}</span>
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-foreground-secondary">
-                  All photos record GPS telemetry, server timestamps, and SHA-256 + perceptual hashes.
+                  {t("evidenceIntegrityDesc")}
                 </p>
               </div>
             </div>
@@ -259,7 +268,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                   )}
                 >
                   <NavIcon icon={item.icon} />
-                  <span>{item.label}</span>
+                  <span>{getNavLabel(item.href, item.label, lang)}</span>
                 </Link>
               );
             })}

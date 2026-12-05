@@ -18,6 +18,7 @@ import {
 import useSWR from "swr";
 import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import {
   DepartmentBadge,
   PriorityChip,
@@ -27,6 +28,7 @@ import { RatingSummaryCard } from "@/components/shared/RatingSummaryCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { useToast } from "@/components/shared/Toast";
+import { VoiceReadAloudButton } from "@/components/voice/VoiceReadAloudButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -37,6 +39,12 @@ import {
 } from "@/lib/client/api";
 import type { ComplaintStatus } from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
+import {
+  CATEGORY_LABELS_I18N,
+  DEPARTMENT_LABELS_I18N,
+  PRIORITY_LABELS_I18N,
+  STATUS_LABELS_I18N,
+} from "@/lib/i18n/translations";
 import { useWards } from "@/lib/client/use-wards";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +79,7 @@ function getWorkflowStage(status: ComplaintStatus): number {
 export default function CitizenDashboardPage() {
   const { wards, getWardName } = useWards();
   const { showToast } = useToast();
+  const { lang, t } = useI18n();
   const { data, error, isLoading, mutate } = useSWR(
     "complaints.list",
     getComplaints,
@@ -146,13 +155,13 @@ export default function CitizenDashboardPage() {
           <div className="max-w-xl space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-blue-100">
               <ShieldCheck className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
-              Citizen Service Portal · Live Geo-Tagged Evidence
+              {t("citizenHeroPill")}
             </span>
             <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-              My Civic Complaints
+              {t("citizenHeroTitle")}
             </h1>
             <p className="text-sm leading-relaxed text-blue-100/90">
-              Report issues with automatic AI department routing & GPS ward mapping, vote on nearby civic problems, and verify repairs.
+              {t("citizenHeroDesc")}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
@@ -161,7 +170,7 @@ export default function CitizenDashboardPage() {
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-semibold text-[#0F2647] shadow-sm transition-colors hover:bg-blue-50"
             >
               <Camera className="h-4 w-4 text-primary" aria-hidden="true" />
-              Report New Issue
+              {t("reportNewIssue")}
             </Link>
           </div>
         </div>
@@ -175,13 +184,13 @@ export default function CitizenDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                Active in Ward
+                {t("activeInWard")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : openCount}
               </p>
               <p className="mt-0.5 text-[11px] text-foreground-secondary">
-                Ongoing inspection or repair
+                {t("ongoingInspection")}
               </p>
             </div>
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-light text-primary">
@@ -199,13 +208,13 @@ export default function CitizenDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-status-amber-fg">
-                Awaiting Your Reply
+                {t("awaitingYourReply")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : awaitingCount}
               </p>
               <p className="mt-0.5 text-[11px] text-foreground-secondary">
-                {awaitingCount > 0 ? "Confirm or dispute repair" : "No pending confirmations"}
+                {awaitingCount > 0 ? t("confirmOrDispute") : t("noPendingConfirm")}
               </p>
             </div>
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-status-amber-bg text-status-amber-fg">
@@ -218,13 +227,13 @@ export default function CitizenDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-status-green-fg">
-                Verified Closed
+                {t("verifiedClosed")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : verifiedCount}
               </p>
               <p className="mt-0.5 text-[11px] text-foreground-secondary">
-                Officer closed & audited
+                {t("officerClosedAudited")}
               </p>
             </div>
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-status-green-bg text-status-green-fg">
@@ -244,10 +253,10 @@ export default function CitizenDashboardPage() {
           <div className="flex flex-wrap gap-2">
             {(
               [
-                { key: "ALL", label: `All (${complaints.length})` },
-                { key: "AWAITING", label: `Awaiting reply (${awaitingCount})` },
-                { key: "OPEN", label: `In progress (${openCount})` },
-                { key: "VERIFIED", label: `Verified (${verifiedCount})` },
+                { key: "ALL", label: `${t("filterAll")} (${complaints.length})` },
+                { key: "AWAITING", label: `${t("filterAwaiting")} (${awaitingCount})` },
+                { key: "OPEN", label: `${t("filterInProgress")} (${openCount})` },
+                { key: "VERIFIED", label: `${t("filterVerified")} (${verifiedCount})` },
               ] as const
             ).map((tab) => (
               <button
@@ -269,7 +278,7 @@ export default function CitizenDashboardPage() {
           </div>
           <Button variant="ghost" size="sm" onClick={() => void mutate()}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
+            {t("refresh")}
           </Button>
         </div>
       ) : null}
@@ -286,28 +295,28 @@ export default function CitizenDashboardPage() {
             <p className="text-sm text-status-red-fg">{error.message}</p>
             <Button variant="outline" size="sm" onClick={() => mutate()}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry
+              {t("retry")}
             </Button>
           </CardContent>
         </Card>
       ) : complaints.length === 0 ? (
         <EmptyState
-          title="No complaints reported yet"
-          description="Tap Report New Issue to capture a live geo-tagged camera photo of a road, drainage, footpath, or streetlight issue."
+          title={t("noComplaintsYet")}
+          description={t("noComplaintsYetDesc")}
           action={
             <Link
               href="/citizen/report"
               className="inline-flex h-10.5 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Report issue
+              {t("reportNewIssue")}
             </Link>
           }
         />
       ) : filtered.length === 0 ? (
         <EmptyState
-          title="No complaints in this filter"
-          description="Try switching filters above to view your other reported issues."
+          title={t("noComplaintsFilter")}
+          description={t("noComplaintsFilterDesc")}
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -448,22 +457,22 @@ export default function CitizenDashboardPage() {
           <div>
             <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-primary">
               <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-              Community Priority Feed
+              {t("communityPriorityFeed")}
             </p>
             <h2 className="font-heading text-xl font-bold text-foreground">
-              Nearby Reported Issues
+              {t("nearbyIssuesTitle")}
             </h2>
             <p className="text-xs text-foreground-secondary">
-              Vote once every 7 days on unresolved civic problems to raise repair priority (1 vote = Low, 2 = Medium, 3+ = High).
+              {t("nearbyIssuesDesc")}
             </p>
           </div>
           <select
-            aria-label="Filter nearby issues by ward"
+            aria-label={t("allWards")}
             value={nearbyWardId}
             onChange={(e) => setNearbyWardId(e.target.value)}
             className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-primary"
           >
-            <option value="">All Wards</option>
+            <option value="">{t("allWards")}</option>
             {wards.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -479,14 +488,22 @@ export default function CitizenDashboardPage() {
           </div>
         ) : nearbyComplaints.length === 0 ? (
           <EmptyState
-            title="No nearby issues reported yet"
-            description="Reported issues in this ward will appear here so neighbors can upvote priority."
+            title={t("noNearbyTitle")}
+            description={t("noNearbyDesc")}
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {nearbyComplaints.map((issue) => {
               const isResolved = issue.status === "VERIFIED_COMPLETE";
               const isVoting = votingId === issue.id;
+              const deptNameKn = issue.department
+                ? DEPARTMENT_LABELS_I18N.kn[issue.department]
+                : "ವಾರ್ಡ್ ಅಧಿಕಾರಿ ಪರಿಶೀಲನೆ";
+              const statusKn =
+                (STATUS_LABELS_I18N.kn as Record<string, string | undefined>)[
+                  issue.status
+                ] ?? issue.status;
+              const priorityKn = PRIORITY_LABELS_I18N.kn[issue.priority];
               return (
                 <Card key={issue.id} className="overflow-hidden border-border/80">
                   <div className="relative h-40 w-full overflow-hidden bg-muted">
@@ -498,12 +515,14 @@ export default function CitizenDashboardPage() {
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-xs text-foreground-muted">
-                        Photo unavailable
+                        {t("photoUnavailable")}
                       </div>
                     )}
                     <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                       <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white">
-                        {issue.category}
+                        {(CATEGORY_LABELS_I18N[lang] as Record<string, string | undefined>)[
+                          issue.category
+                        ] ?? issue.category}
                       </span>
                     </div>
                     <div className="absolute top-3 right-3">
@@ -530,30 +549,45 @@ export default function CitizenDashboardPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                       <div className="text-[11px] text-foreground-muted">
                         <p className="font-semibold text-foreground">
-                          {issue.vote_count} citizen support{issue.vote_count === 1 ? "" : "s"}
+                          {issue.vote_count}{" "}
+                          {issue.vote_count === 1
+                            ? t("citizenSupportSingular")
+                            : t("citizenSupportPlural")}
                         </p>
                         {issue.last_voted_at ? (
-                          <p>Latest vote: {formatTimestamp(issue.last_voted_at)}</p>
+                          <p>
+                            {lang === "kn" ? "ಕೊನೆಯ ಮತ" : "Latest vote"}:{" "}
+                            {formatTimestamp(issue.last_voted_at)}
+                          </p>
                         ) : (
-                          <p>Be the first to support</p>
+                          <p>
+                            {lang === "kn" ? "ಮೊದಲ ಬೆಂಬಲ ನೀಡಿ" : "Be the first to support"}
+                          </p>
                         )}
                       </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!issue.citizen_can_vote || isVoting || isResolved}
-                        variant={issue.citizen_can_vote ? "primary" : "outline"}
-                        onClick={() => void handleVote(issue.id)}
-                      >
-                        <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
-                        {isResolved
-                          ? "Resolved"
-                          : isVoting
-                            ? "Voting..."
-                            : issue.citizen_can_vote
-                              ? "Support Issue"
-                              : "Voted (7d lock)"}
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <VoiceReadAloudButton
+                          size="xs"
+                          textKn={`ದೂರು ${issue.title}. ಇಲಾಖೆ: ${deptNameKn}. ಸ್ಥಿತಿ: ${statusKn}. ${priorityKn}, ಒಟ್ಟು ಬೆಂಬಲ: ${issue.vote_count}.`}
+                          textEn={`Issue ${issue.title}. Department ${issue.department ?? "Review"}. Status ${issue.status}. Priority ${issue.priority} with ${issue.vote_count} votes.`}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!issue.citizen_can_vote || isVoting || isResolved}
+                          variant={issue.citizen_can_vote ? "primary" : "outline"}
+                          onClick={() => void handleVote(issue.id)}
+                        >
+                          <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isResolved
+                            ? t("resolvedClosed")
+                            : isVoting
+                              ? t("submittingVote")
+                              : issue.citizen_can_vote
+                                ? t("supportIssue")
+                                : t("votedCooldown")}
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -566,11 +600,14 @@ export default function CitizenDashboardPage() {
       {/* Ward & Contractor Performance Ratings */}
       <section className="space-y-4 border-t border-border pt-6">
         <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-primary">
+            {t("performanceRatingsEyebrow")}
+          </p>
           <h2 className="font-heading text-xl font-bold text-foreground">
-            Ward & Contractor Ratings
+            {t("wardContractorRatingsTitle")}
           </h2>
           <p className="text-xs text-foreground-secondary">
-            Live scores calculated from verified repairs and citizen feedback.
+            {t("wardContractorRatingsDesc")}
           </p>
         </div>
 

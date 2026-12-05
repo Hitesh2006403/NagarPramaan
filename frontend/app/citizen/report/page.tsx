@@ -14,9 +14,12 @@ import {
 import { useSWRConfig } from "swr";
 import { z } from "zod";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
 import { useToast } from "@/components/shared/Toast";
+import { KannadaVoiceAssistant } from "@/components/voice/KannadaVoiceAssistant";
+import { VoiceReadAloudButton } from "@/components/voice/VoiceReadAloudButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createComplaint } from "@/lib/client/api";
@@ -40,6 +43,7 @@ import {
 } from "@/lib/client/constants";
 import type { CreateComplaintResponse, EvidenceAuthenticity } from "@/lib/client/contract";
 import { formatComplaintId } from "@/lib/client/format";
+import { CATEGORY_LABELS_I18N, DEPARTMENT_LABELS_I18N, getCategoryDisplayLabel } from "@/lib/i18n/translations";
 import { useOnlineStatus } from "@/lib/client/use-online";
 import { useWards } from "@/lib/client/use-wards";
 import { cn } from "@/lib/utils";
@@ -64,6 +68,7 @@ export default function CitizenReportPage() {
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
   const { wards, getWardName } = useWards();
+  const { lang, t } = useI18n();
 
   const [step, setStep] = React.useState<1 | 2>(1);
   const [consentChecked, setConsentChecked] = React.useState(false);
@@ -268,10 +273,10 @@ export default function CitizenReportPage() {
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="font-heading text-2xl font-bold text-foreground">
-              Complaint filed securely
+              {t("complaintSubmitted")}
             </h1>
             <p className="mt-1.5 text-sm text-foreground-secondary">
-              Your tracking reference is{" "}
+              {lang === "kn" ? "ನಿಮ್ಮ ದೂರು ಸಂಖ್ಯೆ" : "Your tracking reference is"}{" "}
               <span className="rounded-md bg-muted px-2 py-0.5 font-mono font-bold text-foreground">
                 {formatComplaintId(createdId)}
               </span>
@@ -280,7 +285,10 @@ export default function CitizenReportPage() {
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 {createdMeta.category ? (
                   <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">
-                    Category: {createdMeta.category}
+                    {lang === "kn" ? "ವರ್ಗ" : "Category"}:{" "}
+                    {(CATEGORY_LABELS_I18N[lang] as Record<string, string | undefined>)[
+                      createdMeta.category
+                    ] ?? createdMeta.category}
                   </span>
                 ) : null}
                 <DepartmentBadge
@@ -289,24 +297,30 @@ export default function CitizenReportPage() {
                 />
                 {createdMeta.ward_id ? (
                   <span className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground-secondary">
-                    Ward: {getWardName(createdMeta.ward_id)}
+                    {getWardName(createdMeta.ward_id)}
                   </span>
                 ) : null}
                 <PriorityChip priority={createdMeta.priority} voteCount={createdMeta.vote_count} />
               </div>
             ) : null}
+            <div className="mt-5">
+              <VoiceReadAloudButton
+                textKn={`ನಿಮ್ಮ ದೂರು ${formatComplaintId(createdId)} ಯಶಸ್ವಿಯಾಗಿ ದಾಖಲಾಗಿದೆ. ಸಂಬಂಧಿತ ಇಲಾಖೆ: ${createdMeta?.department ? DEPARTMENT_LABELS_I18N.kn[createdMeta.department] : "ವಾರ್ಡ್ ಅಧಿಕಾರಿ ಪರಿಶೀಲನೆ"}.`}
+                textEn={`Complaint ${formatComplaintId(createdId)} filed successfully and routed to ${createdMeta?.department ?? "review"}.`}
+              />
+            </div>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 href={`/citizen/complaints/${createdId}`}
                 className="inline-flex h-10.5 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover"
               >
-                Track live status
+                {t("trackProgress")}
               </Link>
               <Link
                 href="/citizen/dashboard"
                 className="inline-flex h-10.5 items-center rounded-xl border border-border-strong bg-surface px-5 text-sm font-semibold text-foreground hover:bg-muted"
               >
-                My complaints
+                {t("navCitizenComplaints")}
               </Link>
             </div>
           </CardContent>
@@ -325,16 +339,16 @@ export default function CitizenReportPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader
-        eyebrow="Citizen Service Portal"
-        title="Report a Civic Issue"
-        description="Submit a live camera photo with verified GPS location for ward officer dispatch."
+        eyebrow={t("reportEyebrow")}
+        title={t("reportTitle")}
+        description={t("reportDesc")}
       />
 
       {/* Clean 2-step stepper */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-surface p-2">
         {[
-          { num: 1 as const, label: "Privacy & Guidelines" },
-          { num: 2 as const, label: "Live Photo & Details" },
+          { num: 1 as const, label: t("stepPrivacy") },
+          { num: 2 as const, label: t("stepCameraDetails") },
         ].map((item) => {
           const active = step === item.num;
           const completed = step > item.num;
@@ -373,7 +387,7 @@ export default function CitizenReportPage() {
           <CardContent className="space-y-5 p-6 sm:p-7">
             <div className="flex items-center gap-2.5 text-sm font-bold text-foreground">
               <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
-              <span>How Evidence Verification Works</span>
+              <span>{t("howVerificationWorks")}</span>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -415,8 +429,7 @@ export default function CitizenReportPage() {
                 className="mt-0.5 h-4 w-4 accent-primary"
               />
               <span className="text-xs leading-relaxed sm:text-sm">
-                I understand how this photo and GPS verification data will be used
-                and want to proceed to live camera capture.
+                {t("consentAcceptText")}
               </span>
             </label>
 
@@ -429,7 +442,7 @@ export default function CitizenReportPage() {
                   void startLiveCamera();
                 }}
               >
-                Continue to camera
+                {t("continueToCamera")}
               </Button>
             </div>
           </CardContent>
@@ -438,20 +451,28 @@ export default function CitizenReportPage() {
         <Card>
           <CardContent className="p-6 sm:p-7">
             <form onSubmit={handleSubmit} className="space-y-5">
+              <KannadaVoiceAssistant
+                onApplyStructured={({ title: nextTitle, description: nextDesc, category: nextCat }) => {
+                  setTitle(nextTitle);
+                  setDescription(nextDesc);
+                  setCategory(nextCat);
+                }}
+              />
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
                   <label
                     htmlFor="issue-title"
                     className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                   >
-                    Short title
+                    {t("shortTitleLabel")}
                   </label>
                   <input
                     id="issue-title"
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Deep pothole outside bus stop"
+                    placeholder={t("shortTitlePlaceholder")}
                     maxLength={120}
                     className="h-11 w-full rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-primary"
                   />
@@ -462,14 +483,14 @@ export default function CitizenReportPage() {
                     htmlFor="issue-description"
                     className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                   >
-                    Description & landmark
+                    {t("descLabel")}
                   </label>
                   <textarea
                     id="issue-description"
                     rows={3}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Describe the problem and nearby street/building landmark..."
+                    placeholder={t("descPlaceholder")}
                     maxLength={1000}
                     className="w-full rounded-xl border border-border-strong bg-surface p-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-primary"
                   />
@@ -477,7 +498,7 @@ export default function CitizenReportPage() {
 
                 <div className="space-y-2 sm:col-span-2">
                   <span className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary">
-                    Issue category (AI auto-classifies photo on submit)
+                    {t("categoryLabel")}
                   </span>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <button
@@ -490,7 +511,7 @@ export default function CitizenReportPage() {
                           : "border-border-strong bg-surface text-foreground hover:bg-muted",
                       )}
                     >
-                      AI Auto-Detect
+                      {CATEGORY_LABELS_I18N[lang].AUTO}
                     </button>
                     {COMPLAINT_CATEGORIES.map((cat) => {
                       const selected = category === cat;
@@ -506,7 +527,7 @@ export default function CitizenReportPage() {
                               : "border-border-strong bg-surface text-foreground hover:bg-muted",
                           )}
                         >
-                          {cat}
+                          {getCategoryDisplayLabel(cat, lang)}
                         </button>
                       );
                     })}
@@ -518,7 +539,7 @@ export default function CitizenReportPage() {
                     htmlFor="issue-ward"
                     className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                   >
-                    Municipal ward (auto-resolved from GPS or pick fallback)
+                    {t("wardLabel")}
                   </label>
                   <select
                     id="issue-ward"
@@ -526,7 +547,7 @@ export default function CitizenReportPage() {
                     onChange={(e) => setWardId(e.target.value)}
                     className="h-11 w-full rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   >
-                    <option value="">Auto-detect ward from GPS coordinates</option>
+                    <option value="">{t("autoDetectWardOpt")}</option>
                     {wards.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name}
@@ -677,13 +698,13 @@ export default function CitizenReportPage() {
                     setStep(1);
                   }}
                 >
-                  Back
+                  {t("back")}
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting || !isOnline}
                 >
-                  {submitting ? "Verifying & Submitting..." : "Submit complaint"}
+                  {submitting ? t("submittingComplaint") : t("submitComplaint")}
                 </Button>
               </div>
             </form>

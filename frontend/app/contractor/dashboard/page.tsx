@@ -16,6 +16,7 @@ import {
 import useSWR from "swr";
 import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import {
   DepartmentBadge,
   PriorityChip,
@@ -39,6 +40,7 @@ const PRIORITY_RANK = { HIGH: 3, MEDIUM: 2, LOW: 1 } as const;
 export default function ContractorDashboardPage() {
   const { getWardName } = useWards();
   const { profile } = useSession();
+  const { t } = useI18n();
   const { data, error, isLoading, mutate } = useSWR(
     "contractor.jobs",
     getContractorJobs,
@@ -90,13 +92,13 @@ export default function ContractorDashboardPage() {
           <div className="max-w-2xl space-y-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-amber-200">
               <HardHat className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-              Contractor Field Operations
+              {t("contractorHeroPill")}
             </span>
             <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-              Assigned Work Orders
+              {t("contractorHeroTitle")}
             </h1>
             <p className="text-sm leading-relaxed text-stone-300">
-              Track work order priority & SLA deadlines, capture BEFORE and same-spot AFTER repair evidence, and monitor citizen verification status.
+              {t("contractorHeroDesc")}
             </p>
           </div>
           <Button
@@ -106,7 +108,7 @@ export default function ContractorDashboardPage() {
             className="self-start border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:self-center"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Sync Jobs
+            {t("syncJobs")}
           </Button>
         </div>
       </section>
@@ -128,7 +130,7 @@ export default function ContractorDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                Pending Capture
+                {t("pendingCapture")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : needsCaptureCount}
@@ -152,7 +154,7 @@ export default function ContractorDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-status-red-fg">
-                Rework Priority
+                {t("reworkRequired")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : reworkCount}
@@ -171,7 +173,7 @@ export default function ContractorDashboardPage() {
           <CardContent className="flex items-center justify-between p-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-status-teal-fg">
-                Submitted for Audit
+                {t("awaitingClosure")}
               </p>
               <p className="mt-1 font-heading text-2xl font-bold tabular-nums text-foreground">
                 {isLoading ? "—" : awaitingReviewCount}

@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { CreateComplaintInputSchema } from '../../types/api';
+import {
+  CreateComplaintInputSchema,
+  KannadaVoiceParseInputSchema,
+} from '../../types/api';
 import type { ComplaintCategory } from '../../types/enums';
 import { applyTransition } from '../lib/audit/transition';
 import {
@@ -18,6 +21,7 @@ import {
   saveEvidenceAuthenticity,
 } from '../lib/forensics/storeAuthenticity';
 import { classifyComplaintIssue } from '../lib/gemini/classifyIssue';
+import { parseKannadaVoiceComplaint } from '../lib/gemini/parseKannadaVoice';
 import { resolveDepartmentFromCategory } from '../lib/routing/departmentMapper';
 import { resolveWardFromLocation } from '../lib/routing/wardResolver';
 import { requireAuth, requireRole } from '../lib/permissions/auth';
@@ -369,6 +373,37 @@ complaintsRouter.get(
     } catch (err) {
       console.error('[complaints/get] Unexpected error:', err);
       return sendError(res, 500, 'Failed to load complaints');
+    }
+  },
+);
+
+/**
+ * POST /api/complaints/voice-parse (authenticated)
+ * Converts spoken Kannada/mixed civic complaints (transcript or recorded audio)
+ * into a structured bilingual complaint record & Kannada voice confirmation.
+ */
+complaintsRouter.post(
+  '/complaints/voice-parse',
+  requireAuth,
+  async (req: Request, res: Response) => {
+    const parsed = parseWithSchema(KannadaVoiceParseInputSchema, req.body);
+    if (!parsed.ok) {
+      return sendError(res, 400, parsed.message);
+    }
+
+    try {
+      const useAi = process.env.NODE_ENV !== 'test';
+      const result = await parseKannadaVoiceComplaint({
+        transcript: parsed.data.transcript,
+        audioBase64: parsed.data.audio_base64,
+        mimeType: parsed.data.mime_type,
+        useAi,
+      });
+
+      return res.status(200).json(result);
+    } catch (err) {
+      console.error('[complaints/voice-parse] Unexpected error:', err);
+      return sendError(res, 500, 'Unable to process Kannada voice complaint right now.');
     }
   },
 );

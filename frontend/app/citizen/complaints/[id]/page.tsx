@@ -8,11 +8,13 @@ import useSWR from "swr";
 import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { StatusChip } from "@/components/shared/StatusChip";
 import { useToast } from "@/components/shared/Toast";
+import { VoiceReadAloudButton } from "@/components/voice/VoiceReadAloudButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -22,6 +24,11 @@ import {
 } from "@/lib/client/api";
 import { type CitizenResponseInput } from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
+import {
+  DEPARTMENT_LABELS_I18N,
+  getCategoryDisplayLabel,
+  STATUS_LABELS_I18N,
+} from "@/lib/i18n/translations";
 import { useOnlineStatus } from "@/lib/client/use-online";
 import { useWards } from "@/lib/client/use-wards";
 import { cn } from "@/lib/utils";
@@ -54,6 +61,7 @@ export default function CitizenComplaintDetailPage() {
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
   const { getWardName } = useWards();
+  const { lang, t } = useI18n();
 
   const { data, error, isLoading, mutate } = useSWR(
     id ? ["complaints.detail", id] : null,
@@ -138,18 +146,24 @@ export default function CitizenComplaintDetailPage() {
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/citizen/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground-secondary hover:text-foreground"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        Back to my complaints
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href="/citizen/dashboard"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground-secondary hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          {t("backToMyComplaints")}
+        </Link>
+        <VoiceReadAloudButton
+          textKn={`ದೂರು ${formatComplaintId(data.id)}: ${data.title}. ವಿವರಣೆ: ${data.description}. ಇಲಾಖೆ: ${data.department ? DEPARTMENT_LABELS_I18N.kn[data.department] : "ಪರಿಶೀಲನೆ"}. ಪ್ರಸ್ತುತ ಸ್ಥಿತಿ: ${(STATUS_LABELS_I18N.kn as Record<string, string | undefined>)[data.status] ?? data.status}.`}
+          textEn={`Complaint ${formatComplaintId(data.id)}: ${data.title}. Department: ${data.department ?? "review"}. Status: ${data.status}.`}
+        />
+      </div>
 
       <PageHeader
-        eyebrow="Citizen Case Tracker"
+        eyebrow={t("citizenCaseTracker")}
         title={data.title}
-        description={`${formatComplaintId(data.id)} · ${data.category} · ${getWardName(data.ward_id)}`}
+        description={`${formatComplaintId(data.id)} · ${getCategoryDisplayLabel(data.category, lang)} · ${getWardName(data.ward_id)}`}
         badge={<StatusChip status={data.status} />}
       />
 

@@ -498,3 +498,41 @@ export const AdminAssignRoleInputSchema = z.object({
   approved: z.boolean().optional(),
 });
 export type AdminAssignRoleInput = z.infer<typeof AdminAssignRoleInputSchema>;
+
+// ============================================================================
+// Kannada Voice Input & Structured Complaint Conversion
+// ============================================================================
+
+export const KannadaVoiceParseInputSchema = z
+  .object({
+    transcript: z.string().trim().max(2000).optional(),
+    audio_base64: z.string().max(4_000_000).optional(),
+    mime_type: z.string().trim().max(80).optional(),
+    preferred_lang: z.enum(['kn', 'en']).optional(),
+  })
+  .refine(
+    (v) =>
+      Boolean(v.transcript && v.transcript.trim().length >= 3) ||
+      Boolean(v.audio_base64 && v.audio_base64.trim().length >= 16),
+    { message: 'Provide spoken Kannada audio or a voice transcript (min 3 characters).' },
+  );
+export type KannadaVoiceParseInput = z.infer<typeof KannadaVoiceParseInputSchema>;
+
+export const KannadaVoiceParseResponseSchema = z.object({
+  original_transcript: z.string(),
+  detected_language: z.enum(['kn', 'en', 'mixed']),
+  title_kn: z.string(),
+  title_en: z.string(),
+  description_kn: z.string(),
+  description_en: z.string(),
+  category: z.union([ComplaintCategorySchema, z.literal('UNCERTAIN')]),
+  suggested_department: DepartmentSchema,
+  confidence: z.number().min(0).max(100),
+  extracted_landmark: z.string().nullable(),
+  spoken_confirmation_kn: z.string(),
+  spoken_confirmation_en: z.string(),
+  reasoning: z.string(),
+});
+export type KannadaVoiceParseResponse = z.infer<
+  typeof KannadaVoiceParseResponseSchema
+>;

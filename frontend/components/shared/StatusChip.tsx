@@ -1,5 +1,9 @@
+"use client";
+
 import * as React from "react";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { type ComplaintStatus } from "@/lib/client/contract";
+import { STATUS_LABELS_I18N } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 interface StatusMeta {
@@ -81,8 +85,12 @@ export interface StatusChipProps {
 }
 
 export function StatusChip({ status, className }: StatusChipProps) {
+  const { lang } = useI18n();
   const meta = (STATUS_MAP as Record<string, StatusMeta | undefined>)[status];
-  const label = meta?.label ?? status;
+  const label =
+    (STATUS_LABELS_I18N[lang] as Record<string, string | undefined>)[status] ??
+    meta?.label ??
+    status;
   const toneClasses =
     meta?.classes ??
     "bg-status-neutral-bg text-status-neutral-fg border-status-neutral-border";

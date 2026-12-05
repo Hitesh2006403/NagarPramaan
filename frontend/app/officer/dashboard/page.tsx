@@ -16,6 +16,7 @@ import {
 import useSWR from "swr";
 import { AuthenticityChip } from "@/components/evidence/AuthenticityBanner";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import {
   DepartmentBadge,
   PriorityChip,
@@ -35,12 +36,12 @@ import {
   getRatings,
 } from "@/lib/client/api";
 import {
-  DEPARTMENT_LABELS,
   DEPARTMENTS,
   type ComplaintStatus,
   type Department,
 } from "@/lib/client/contract";
 import { formatComplaintId, formatTimestamp } from "@/lib/client/format";
+import { DEPARTMENT_LABELS_I18N } from "@/lib/i18n/translations";
 import { useOnlineStatus } from "@/lib/client/use-online";
 import { useSession } from "@/lib/client/session";
 import { useWards } from "@/lib/client/use-wards";
@@ -83,6 +84,7 @@ export default function OfficerDashboardPage() {
   );
   const { showToast } = useToast();
   const isOnline = useOnlineStatus();
+  const { lang, t } = useI18n();
 
   const [filter, setFilter] = React.useState<FilterKey>("ALL");
   const [deptFilter, setDeptFilter] = React.useState<Department | "ALL">("ALL");
@@ -196,15 +198,15 @@ export default function OfficerDashboardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-300/25 bg-teal-300/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-teal-100">
                 <Scale className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
-                Ward Officer Inspection Desk
+                {t("officerHeroPill")}
               </span>
               <SimulatedBadge label="Simulated contractors" />
             </div>
             <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-              Ward Verification Queue
+              {t("officerHeroTitle")}
             </h1>
             <p className="text-sm leading-relaxed text-teal-100/90">
-              Monitor AI-classified complaints by department & priority, dispatch contractors with SLA deadlines, resolve disputes, and audit ward performance.
+              {t("officerHeroDesc")}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2.5">
@@ -213,7 +215,7 @@ export default function OfficerDashboardPage() {
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-xs font-semibold text-white transition-colors hover:bg-white/20"
             >
               <BarChart3 className="h-4 w-4 text-teal-300" aria-hidden="true" />
-              Public Ward Metrics
+              {t("navAccountability")}
             </Link>
             <Button
               variant="outline"
@@ -222,7 +224,7 @@ export default function OfficerDashboardPage() {
               className="h-10 border-white/25 bg-white text-[#072B2A] hover:bg-teal-50 hover:text-[#072B2A]"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh Queue
+              {t("refresh")}
             </Button>
           </div>
         </div>
@@ -319,13 +321,13 @@ export default function OfficerDashboardPage() {
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter complaints">
           {(
             [
-              { key: "ALL", label: `All (${complaints.length})` },
-              { key: "SUBMITTED", label: `Assign / Reassign (${needsAssignCount})` },
-              { key: "REVIEW", label: `Ready for review (${readyReviewCount})` },
-              { key: "DISPUTES", label: `Disputes (${disputesCount})` },
-              { key: "OVERDUE", label: `Overdue (${overdueCount})` },
-              { key: "MANUAL", label: `Manual review (${manualCount})` },
-              { key: "VERIFIED", label: `Verified (${verifiedCount})` },
+              { key: "ALL", label: `${t("all")} (${complaints.length})` },
+              { key: "SUBMITTED", label: `${t("assignWork")} (${needsAssignCount})` },
+              { key: "REVIEW", label: `${t("reviewCase")} (${readyReviewCount})` },
+              { key: "DISPUTES", label: `${t("disputesTab")} (${disputesCount})` },
+              { key: "OVERDUE", label: `${t("overdueTab")} (${overdueCount})` },
+              { key: "MANUAL", label: `${t("manualReviewTab")} (${manualCount})` },
+              { key: "VERIFIED", label: `${t("filterVerified")} (${verifiedCount})` },
             ] as const
           ).map((tab) => (
             <button
@@ -361,7 +363,7 @@ export default function OfficerDashboardPage() {
                   : "border-border bg-surface text-foreground-secondary",
               )}
             >
-              All Depts
+              {t("allDepartments")}
             </button>
             {DEPARTMENTS.map((dept) => (
               <button
@@ -375,18 +377,18 @@ export default function OfficerDashboardPage() {
                     : "border-border bg-surface text-foreground-secondary hover:bg-muted",
                 )}
               >
-                {DEPARTMENT_LABELS[dept]}
+                {DEPARTMENT_LABELS_I18N[lang][dept]}
               </button>
             ))}
           </div>
 
           <select
-            aria-label="Filter by ward"
+            aria-label={t("allVisibleWards")}
             value={wardFilter}
             onChange={(e) => setWardFilter(e.target.value)}
             className="h-9 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-[#0F766E]"
           >
-            <option value="ALL">All Visible Wards</option>
+            <option value="ALL">{t("allVisibleWards")}</option>
             {wards.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}

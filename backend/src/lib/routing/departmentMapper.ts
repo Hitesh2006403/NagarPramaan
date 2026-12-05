@@ -58,23 +58,48 @@ export function resolveDepartmentFromCategory(input: {
 
 /**
  * Lightweight keyword fallback used only when live Gemini classification is disabled
- * (e.g. automated non-AI Vitest runs).
+ * (e.g. automated non-AI Vitest runs) or when parsing Kannada/English transcripts offline.
  */
 export function inferCategoryFromText(text: string): {
   category: ComplaintCategory | 'UNCERTAIN';
   confidence: number;
 } {
   const lower = text.toLowerCase();
-  if (/(drain|drainage|sewage|water|manhole|gutter|flood|pipe|culvert|overflow)/.test(lower)) {
+  // Match DRAINAGE / BWSSB before ROAD so flooded or leaking roads route accurately
+  if (
+    /(drain|drainage|sewage|water|manhole|gutter|flood|pipe|culvert|overflow|charandi|olacharandi|neeru|kolave|mori)/.test(
+      lower,
+    ) ||
+    /(ಚರಂಡಿ|ಒಳಚರಂಡಿ|ನೀರು|ಕೊಳವೆ|ಮ್ಯಾನ್[‌\u200c]?ಹೋಲ್|ಮೋರಿ|ಕೊಳಚೆ|ಪ್ರವಾಹ|ಸೋರಿಕೆ)/.test(
+      text,
+    )
+  ) {
     return { category: 'DRAINAGE', confidence: 85 };
   }
-  if (/(streetlight|street\s*light|lamp|electric|pole|wire|spark|transformer|dark)/.test(lower)) {
+  if (
+    /(streetlight|street\s*light|lamp|electric|pole|wire|spark|transformer|dark|deepa|vidyut|kamba|tanti|kattale)/.test(
+      lower,
+    ) ||
+    /(ಬೀದಿ\s*ದೀಪ|ಬೀದಿದೀಪ|ದೀಪ|ವಿದ್ಯುತ್|ಕಂಬ|ತಂತಿ|ಲೈಟ್|ಕತ್ತಲೆ|ಟ್ರಾನ್ಸ್[‌\u200c]?ಫಾರ್ಮರ್|ಶಾರ್ಟ್)/.test(
+      text,
+    )
+  ) {
     return { category: 'STREETLIGHT', confidence: 85 };
   }
-  if (/(footpath|sidewalk|pavement|walkway|pedestrian|curb|railing|bench)/.test(lower)) {
+  if (
+    /(footpath|sidewalk|pavement|walkway|pedestrian|curb|railing|bench|padachari)/.test(
+      lower,
+    ) ||
+    /(ಫುಟ್[‌\u200c]?ಪಾತ್|ಪಾದಚಾರಿ|ಕಾಲು\s*ದಾರಿ|ಬೆಂಚ್|ಕಲ್ಲಿನ\s*ಮಾರ್ಗ|ಟೈಲ್ಸ್)/.test(text)
+  ) {
     return { category: 'FOOTPATH', confidence: 85 };
   }
-  if (/(pothole|asphalt|road|crack|tarmac|highway|carriageway|speed\s*breaker)/.test(lower)) {
+  if (
+    /(pothole|asphalt|road|crack|tarmac|highway|carriageway|speed\s*breaker|raste|gundi|dambaru|honda)/.test(
+      lower,
+    ) ||
+    /(ರಸ್ತೆ|ಗುಂಡಿ|ಡಾಂಬರು|ಹೊಂಡ|ಹಂಪ್|ಮಾರ್ಗ|ಕಿತ್ತು|ಬಿರುಕು)/.test(text)
+  ) {
     return { category: 'ROAD', confidence: 85 };
   }
   return { category: 'UNCERTAIN', confidence: 35 };

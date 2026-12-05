@@ -510,3 +510,22 @@ export const ReopenPayloadSchema = z.object({
   reason: z.string().trim().min(1, "Reason is required"),
 });
 export type ReopenPayload = z.infer<typeof ReopenPayloadSchema>;
+
+export const KannadaVoiceParseResponseSchema = z.object({
+  original_transcript: z.string(),
+  detected_language: z.enum(["kn", "en", "mixed"]),
+  title_kn: z.string(),
+  title_en: z.string(),
+  description_kn: z.string(),
+  description_en: z.string(),
+  category: z.union([ComplaintCategorySchema, z.literal("UNCERTAIN")]),
+  suggested_department: DepartmentSchema,
+  confidence: z.number().min(0).max(100),
+  extracted_landmark: z.string().nullable(),
+  spoken_confirmation_kn: z.string(),
+  spoken_confirmation_en: z.string(),
+  reasoning: z.string(),
+});
+export type KannadaVoiceParseResponse = z.infer<
+  typeof KannadaVoiceParseResponseSchema
+>;

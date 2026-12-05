@@ -34,6 +34,8 @@ import {
   GetNearbyComplaintsResponseSchema,
   type GetRatingsResponse,
   GetRatingsResponseSchema,
+  type KannadaVoiceParseResponse,
+  KannadaVoiceParseResponseSchema,
   type OfficerClassificationCorrectionInput,
   type OfficerDecisionPayload,
   type OfficerDecisionResult,
@@ -652,4 +654,22 @@ export async function correctComplaintClassification(
     "PATCH /api/complaints/:id/classification",
   );
   return res.complaint;
+}
+
+export async function parseKannadaVoiceComplaint(input: {
+  transcript?: string;
+  audio_base64?: string;
+  mime_type?: string;
+  preferred_lang?: "kn" | "en";
+}): Promise<KannadaVoiceParseResponse> {
+  return fetchJson(
+    "/api/complaints/voice-parse",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    KannadaVoiceParseResponseSchema,
+    "POST /api/complaints/voice-parse",
+  );
 }

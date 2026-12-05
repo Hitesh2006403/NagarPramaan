@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { getInitials } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
 import { useToast } from "@/components/shared/Toast";
@@ -17,9 +18,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { updateMyProfile } from "@/lib/client/api";
 import { formatTimestamp } from "@/lib/client/format";
-import { ROLE_LABELS } from "@/lib/client/navigation";
 import { ROLE_THEMES } from "@/lib/client/role-theme";
 import { useSession } from "@/lib/client/session";
+import { PORTAL_NAMES_I18N, ROLE_LABELS_I18N } from "@/lib/i18n/translations";
 import { useWards } from "@/lib/client/use-wards";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,7 @@ export default function UserProfilePage() {
     useSession();
   const { getWardName } = useWards();
   const { showToast } = useToast();
+  const { lang, t } = useI18n();
 
   const [fullName, setFullName] = React.useState("");
   const [saving, setSaving] = React.useState(false);
@@ -65,9 +67,9 @@ export default function UserProfilePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        eyebrow={roleTheme.portalName}
-        title="Account Profile"
-        description="Your verified NagarPramaan identity, role permissions, and portal settings."
+        eyebrow={PORTAL_NAMES_I18N[lang][activeRole]}
+        title={t("accountProfileTitle")}
+        description={t("accountProfileDesc")}
       />
 
       {isLoading && !profile ? (
@@ -111,7 +113,7 @@ export default function UserProfilePage() {
                 )}
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                {ROLE_LABELS[activeRole]}
+                {ROLE_LABELS_I18N[lang][activeRole]}
               </span>
             </div>
 
@@ -145,7 +147,7 @@ export default function UserProfilePage() {
                   Role
                 </span>
                 <span className="mt-1 block font-semibold text-foreground">
-                  {ROLE_LABELS[activeRole]}
+                  {ROLE_LABELS_I18N[lang][activeRole]}
                 </span>
               </div>
               <div className="rounded-xl border border-border bg-background p-3.5">

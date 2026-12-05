@@ -1,12 +1,15 @@
+"use client";
+
 import { Star } from "lucide-react";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ContractorRating, WardRating } from "@/lib/client/contract";
 import { cn } from "@/lib/utils";
 
-function formatHours(hours: number | null): string {
+function formatHours(hours: number | null, lang: "en" | "kn"): string {
   if (hours === null || !Number.isFinite(hours)) return "—";
-  if (hours < 24) return `${hours.toFixed(1)} hrs`;
-  return `${(hours / 24).toFixed(1)} days`;
+  if (hours < 24) return `${hours.toFixed(1)} ${lang === "kn" ? "ಗಂ." : "hrs"}`;
+  return `${(hours / 24).toFixed(1)} ${lang === "kn" ? "ದಿನ" : "days"}`;
 }
 
 export function RatingSummaryCard({
@@ -20,11 +23,13 @@ export function RatingSummaryCard({
   rating: WardRating | ContractorRating;
   compact?: boolean;
 }) {
+  const { lang, t } = useI18n();
   const starVal = rating.has_sufficient_data ? rating.star_rating : null;
   const onTimePct =
     kind === "contractor" && "on_time_pct" in rating ? rating.on_time_pct : null;
 
-  const secondaryMetricLabel = kind === "contractor" ? "On-Time" : "Satisfaction";
+  const secondaryMetricLabel =
+    kind === "contractor" ? t("onTimeMetric") : t("satisfactionMetric");
   const secondaryMetricVal =
     kind === "contractor"
       ? onTimePct !== null
@@ -45,7 +50,7 @@ export function RatingSummaryCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-foreground-muted">
-              {kind === "ward" ? "Ward Rating" : "Contractor Rating"}
+              {kind === "ward" ? t("wardRating") : t("contractorRating")}
             </p>
             <h3 className="truncate font-heading text-sm font-semibold text-foreground">
               {name}
@@ -59,7 +64,8 @@ export function RatingSummaryCard({
             </div>
           ) : (
             <span className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-[11px] font-medium text-foreground-secondary">
-              {rating.completed_complaints}/{rating.min_sample_threshold} verified
+              {t("insufficientData")} ({rating.completed_complaints}/
+              {rating.min_sample_threshold})
             </span>
           )}
         </div>
@@ -67,16 +73,20 @@ export function RatingSummaryCard({
         {hasActivity ? (
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
-              <p className="text-[10px] text-foreground-muted">Verified</p>
+              <p className="text-[10px] text-foreground-muted">
+                {t("verifiedMetric")}
+              </p>
               <p className="font-semibold tabular-nums text-foreground">
                 {rating.completed_complaints}
                 {rating.verification_pct !== null ? ` (${rating.verification_pct}%)` : ""}
               </p>
             </div>
             <div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
-              <p className="text-[10px] text-foreground-muted">Avg Time</p>
+              <p className="text-[10px] text-foreground-muted">
+                {t("avgTimeMetric")}
+              </p>
               <p className="font-semibold tabular-nums text-foreground">
-                {formatHours(rating.avg_completion_hours)}
+                {formatHours(rating.avg_completion_hours, lang)}
               </p>
             </div>
             <div className="rounded-lg bg-muted/50 px-2.5 py-1.5">
@@ -90,8 +100,8 @@ export function RatingSummaryCard({
           </div>
         ) : (
           <p className="text-xs text-foreground-muted">
-            No completed repairs yet — score publishes after{" "}
-            {rating.min_sample_threshold} verified completions.
+            {t("noCompletedRepairsYet")} {rating.min_sample_threshold}{" "}
+            {t("verifiedCompletionsUnit")}
           </p>
         )}
 
@@ -99,12 +109,12 @@ export function RatingSummaryCard({
           <div className="flex flex-wrap gap-2 text-[11px]">
             {rating.overdue_complaints > 0 ? (
               <span className="rounded bg-status-red-bg px-2 py-0.5 font-medium text-status-red-fg">
-                Overdue: {rating.overdue_complaints}
+                {t("overdueLabel")}: {rating.overdue_complaints}
               </span>
             ) : null}
             {rating.disputed_complaints > 0 ? (
               <span className="rounded bg-status-amber-bg px-2 py-0.5 font-medium text-status-amber-fg">
-                Disputed: {rating.disputed_complaints}
+                {t("disputedLabel")}: {rating.disputed_complaints}
               </span>
             ) : null}
           </div>

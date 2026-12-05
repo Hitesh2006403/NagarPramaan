@@ -4,6 +4,7 @@ import * as React from "react";
 import { Building2, Plus, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import useSWR from "swr";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ProfileBannerCard } from "@/components/shared/ProfileBannerCard";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -18,8 +19,8 @@ import {
   updateAdminUserRole,
 } from "@/lib/client/api";
 import { ROLES, type Role } from "@/lib/client/contract";
-import { ROLE_LABELS } from "@/lib/client/navigation";
 import { ROLE_THEMES } from "@/lib/client/role-theme";
+import { ROLE_LABELS_I18N } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 interface RowDraft {
@@ -30,6 +31,7 @@ interface RowDraft {
 
 export default function AdminPanelPage() {
   const { showToast } = useToast();
+  const { lang, t } = useI18n();
   const {
     data: users,
     error: usersError,
@@ -139,9 +141,9 @@ export default function AdminPanelPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="System Governance Console"
-        title="Administration & Access Control"
-        description="Manage municipal ward boundaries, authorize role permissions, and allocate ward officers."
+        eyebrow={t("adminHeroPill")}
+        title={t("adminHeroTitle")}
+        description={t("adminHeroDesc")}
         badge={
           <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -156,7 +158,7 @@ export default function AdminPanelPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Building2 className="h-4 w-4 text-slate-700" aria-hidden="true" />
-            Municipal Wards ({wards?.length ?? 0})
+            {t("municipalWardsTitle")} ({wards?.length ?? 0})
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -296,7 +298,7 @@ export default function AdminPanelPage() {
                             roleBadge,
                           )}
                         >
-                          {ROLE_LABELS[u.role]}
+                          {ROLE_LABELS_I18N[lang][u.role]}
                         </span>
                       </div>
                       <p className="truncate text-xs text-foreground-secondary">
@@ -324,7 +326,7 @@ export default function AdminPanelPage() {
                       >
                         {ROLES.map((r) => (
                           <option key={r} value={r}>
-                            {ROLE_LABELS[r]}
+                            {ROLE_LABELS_I18N[lang][r]}
                           </option>
                         ))}
                       </select>

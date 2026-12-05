@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { BrandLogo } from "@/components/shared/BrandLogo";
+import { useI18n } from "@/components/shared/LanguageProvider";
+import { LanguageSwitcher } from "@/components/shared/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { USE_MOCKS_MASTER } from "@/lib/client/api-config";
@@ -13,6 +15,7 @@ import { type Role } from "@/lib/client/contract";
 import { ROLE_HOME_ROUTE, ROLE_LABELS } from "@/lib/client/navigation";
 import { ROLE_THEMES } from "@/lib/client/role-theme";
 import { useSession } from "@/lib/client/session";
+import { PORTAL_NAMES_I18N, ROLE_LABELS_I18N } from "@/lib/i18n/translations";
 import { cn } from "@/lib/utils";
 
 export const INTENDED_ROLE_STORAGE_KEY = "nagarpramaan_intended_login_role";
@@ -82,6 +85,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
 
   const copy = PORTAL_COPY[portalRole];
   const roleTheme = ROLE_THEMES[portalRole];
+  const { lang, t } = useI18n();
 
   React.useEffect(() => {
     if (typeof window !== "undefined") {
@@ -165,10 +169,10 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
 
             <div className="space-y-2.5 pt-4">
               <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
-                Say it. Fix it. Prove it.
+                {t("brandTagline")}
               </p>
               <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
-                {roleTheme.portalName}
+                {PORTAL_NAMES_I18N[lang][portalRole]}
               </h1>
               <p className="text-sm leading-relaxed text-white/85">
                 {copy.subtitle}
@@ -184,7 +188,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                 className="inline-flex items-center gap-1 font-semibold text-white hover:underline"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Switch portal
+                {t("backToPortals")}
               </Link>
             ) : null}
           </div>
@@ -193,16 +197,21 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
         <Card className="rounded-none border-0 shadow-none md:col-span-7">
           <CardContent className="flex h-full flex-col justify-center p-6 sm:p-9">
             <div className="mb-6">
-              <span
-                className={cn(
-                  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-                  roleTheme.badgeClasses,
-                )}
-              >
-                {copy.badge}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                    roleTheme.badgeClasses,
+                  )}
+                >
+                  {ROLE_LABELS_I18N[lang][portalRole]}
+                </span>
+                <LanguageSwitcher compact />
+              </div>
               <h2 className="mt-2.5 font-heading text-2xl font-bold text-foreground">
-                {copy.heading}
+                {lang === "kn"
+                  ? `${ROLE_LABELS_I18N.kn[portalRole]} · ${t("signIn")}`
+                  : copy.heading}
               </h2>
               <p className="mt-1 text-sm text-foreground-secondary">
                 Sign in with your authorized email or Google account.
@@ -242,7 +251,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                   htmlFor="login-email"
                   className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                 >
-                  Email address
+                  {t("emailAddress")}
                 </label>
                 <input
                   id="login-email"
@@ -260,7 +269,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                   htmlFor="login-password"
                   className="block text-xs font-semibold uppercase tracking-wider text-foreground-secondary"
                 >
-                  Password
+                  {t("password")}
                 </label>
                 <div className="relative">
                   <input
@@ -301,7 +310,9 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                 disabled={submitting || googleSubmitting}
                 className={cn("w-full text-white", roleTheme.primaryBg, roleTheme.primaryHover)}
               >
-                {submitting ? "Signing in..." : `Sign in as ${ROLE_LABELS[portalRole]}`}
+                {submitting
+                  ? `${t("signIn")}...`
+                  : `${t("signInTo")} ${ROLE_LABELS_I18N[lang][portalRole]}`}
               </Button>
             </form>
 
@@ -309,7 +320,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
               <div className="relative my-4 flex items-center">
                 <div className="flex-grow border-t border-border" />
                 <span className="mx-3 text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
-                  or continue with
+                  {t("orContinueWith")}
                 </span>
                 <div className="flex-grow border-t border-border" />
               </div>
@@ -323,7 +334,7 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
                 <GoogleIcon />
                 {googleSubmitting
                   ? "Redirecting to Google..."
-                  : "Continue with Google"}
+                  : t("continueWithGoogle")}
               </Button>
             </div>
 
