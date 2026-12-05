@@ -57,7 +57,7 @@ export function ProfileBannerCard() {
             </span>
           )}
 
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2">
               <p className="truncate font-heading text-sm font-bold text-foreground">
                 {nameToShow}
@@ -81,12 +81,12 @@ export function ProfileBannerCard() {
 
             <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-foreground-secondary">
               {emailToShow ? (
-                <span className="inline-flex items-center gap-1 truncate">
+                <span className="inline-flex min-w-0 max-w-full items-center gap-1">
                   <Mail
                     className="h-3 w-3 shrink-0 text-foreground-muted"
                     aria-hidden="true"
                   />
-                  {emailToShow}
+                  <span className="min-w-0 truncate">{emailToShow}</span>
                 </span>
               ) : null}
               {wardLabel ? (

@@ -31,17 +31,23 @@ export function PageHeader({
             {eyebrow}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-[28px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-heading text-xl font-bold tracking-tight text-foreground sm:text-[28px]">
             {title}
           </h1>
           {badge}
         </div>
         {description ? (
-          <p className="text-sm text-foreground-secondary">{description}</p>
+          <p className="text-xs leading-relaxed text-foreground-secondary sm:text-sm">
+            {description}
+          </p>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 sm:w-auto">
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }

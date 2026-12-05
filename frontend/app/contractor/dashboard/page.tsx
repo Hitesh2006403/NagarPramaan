@@ -192,7 +192,7 @@ export default function ContractorDashboardPage() {
       {/* Work Order Filters */}
       {jobs.length > 0 ? (
         <div
-          className="flex flex-wrap gap-2"
+          className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap"
           role="tablist"
           aria-label="Filter contractor work orders"
         >
@@ -211,7 +211,7 @@ export default function ContractorDashboardPage() {
               aria-selected={filter === tab.key}
               onClick={() => setFilter(tab.key)}
               className={cn(
-                "h-9 cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors",
+                "min-h-[40px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-4 text-xs font-semibold transition-colors",
                 filter === tab.key
                   ? "border-[#B45309] bg-[#B45309] text-white shadow-xs"
                   : "border-border-strong bg-surface text-foreground-secondary hover:bg-muted",
@@ -247,8 +247,13 @@ export default function ContractorDashboardPage() {
       ) : filteredJobs.length === 0 ? (
         <EmptyState
           title="No work orders in this filter"
-          description="Switch tabs above to view your remaining assigned work orders."
+          description="Switch tabs above or reset the filter to view your remaining assigned work orders."
           icon={<Wrench className="h-6 w-6" aria-hidden="true" />}
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => setFilter("ALL")}>
+              Show all jobs
+            </Button>
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock, RefreshCw, Star } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, Maximize2, RefreshCw, Star, X } from "lucide-react";
 import useSWR from "swr";
 import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
@@ -76,6 +77,10 @@ export default function CitizenComplaintDetailPage() {
   const [sending, setSending] = React.useState(false);
   const [justResponded, setJustResponded] = React.useState(false);
   const [responseError, setResponseError] = React.useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = React.useState<{
+    label: string;
+    url: string;
+  } | null>(null);
 
   const handleConfirmResponse = async () => {
     if (!confirmChoice || !data) return;
@@ -210,12 +215,33 @@ export default function CitizenComplaintDetailPage() {
                 <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                   Reported problem
                 </p>
-                <img
-                  src={data.photo_url}
-                  alt="Reported problem"
-                  onError={() => void mutate()}
-                  className="h-64 w-full rounded-xl border border-border bg-muted object-cover sm:h-72"
-                />
+                {data.photo_url ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxUrl({
+                        label: "Reported problem",
+                        url: data.photo_url,
+                      })
+                    }
+                    className="group relative block w-full overflow-hidden rounded-xl border border-border bg-muted text-left cursor-pointer"
+                  >
+                    <img
+                      src={data.photo_url}
+                      alt="Reported problem"
+                      onError={() => void mutate()}
+                      className="h-64 w-full object-cover sm:h-72"
+                    />
+                    <span className="flex items-center justify-between bg-surface px-3 py-2 text-xs font-semibold text-foreground">
+                      <span>Tap to enlarge photo</span>
+                      <Maximize2 className="h-3.5 w-3.5 text-foreground-muted" aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : (
+                  <div className="flex h-48 w-full items-center justify-center rounded-xl border border-border bg-muted text-xs text-foreground-muted">
+                    Photo unavailable
+                  </div>
+                )}
               </div>
 
               {data.latest_ai ? (
@@ -224,23 +250,57 @@ export default function CitizenComplaintDetailPage() {
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                       Before repair
                     </p>
-                    <img
-                      src={data.latest_ai.before_photo_url}
-                      alt="Before repair"
-                      onError={() => void mutate()}
-                      className="h-48 w-full rounded-xl border border-border object-cover bg-muted"
-                    />
+                    {data.latest_ai.before_photo_url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxUrl({
+                            label: "Before repair",
+                            url: data.latest_ai!.before_photo_url,
+                          })
+                        }
+                        className="block w-full overflow-hidden rounded-xl border border-border bg-muted cursor-pointer"
+                      >
+                        <img
+                          src={data.latest_ai.before_photo_url}
+                          alt="Before repair"
+                          onError={() => void mutate()}
+                          className="h-48 w-full object-cover"
+                        />
+                      </button>
+                    ) : (
+                      <div className="flex h-48 w-full items-center justify-center rounded-xl border border-border bg-muted text-xs text-foreground-muted">
+                        Photo unavailable
+                      </div>
+                    )}
                   </div>
                   <div>
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                       After repair
                     </p>
-                    <img
-                      src={data.latest_ai.after_photo_url}
-                      alt="After repair"
-                      onError={() => void mutate()}
-                      className="h-48 w-full rounded-xl border border-border object-cover bg-muted"
-                    />
+                    {data.latest_ai.after_photo_url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxUrl({
+                            label: "After repair",
+                            url: data.latest_ai!.after_photo_url,
+                          })
+                        }
+                        className="block w-full overflow-hidden rounded-xl border border-border bg-muted cursor-pointer"
+                      >
+                        <img
+                          src={data.latest_ai.after_photo_url}
+                          alt="After repair"
+                          onError={() => void mutate()}
+                          className="h-48 w-full object-cover"
+                        />
+                      </button>
+                    ) : (
+                      <div className="flex h-48 w-full items-center justify-center rounded-xl border border-border bg-muted text-xs text-foreground-muted">
+                        Photo unavailable
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -390,67 +450,33 @@ export default function CitizenComplaintDetailPage() {
                   />
                 </div>
 
-                {confirmChoice ? (
-                  <div className="space-y-3 rounded-xl border border-border bg-background p-4">
-                    <p className="text-sm font-medium text-foreground">
-                      Confirm sending{" "}
-                      <strong className="font-semibold">
-                        {
-                          RESPONSE_OPTIONS.find((o) => o.value === confirmChoice)
-                            ?.label
+                <div className="grid gap-2">
+                  {RESPONSE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={!isOnline}
+                      onClick={() => {
+                        setConfirmChoice(opt.value);
+                        if (!ratingTouched) {
+                          setQualityRating(
+                            opt.value === "FIXED"
+                              ? 5
+                              : opt.value === "PARTIALLY_FIXED"
+                                ? 3
+                                : 1,
+                          );
                         }
-                      </strong>
-                      ?
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={sending || !isOnline}
-                        onClick={handleConfirmResponse}
-                      >
-                        {sending ? "Sending..." : "Confirm & send"}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={sending}
-                        onClick={() => setConfirmChoice(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid gap-2">
-                    {RESPONSE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        disabled={!isOnline}
-                        onClick={() => {
-                          setConfirmChoice(opt.value);
-                          if (!ratingTouched) {
-                            setQualityRating(
-                              opt.value === "FIXED"
-                                ? 5
-                                : opt.value === "PARTIALLY_FIXED"
-                                  ? 3
-                                  : 1,
-                            );
-                          }
-                        }}
-                        className={cn(
-                          "min-h-[44px] rounded-xl border px-4 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer",
-                          opt.tone,
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                      }}
+                      className={cn(
+                        "min-h-[46px] rounded-xl border px-4 text-sm font-semibold transition-transform active:scale-[0.98] disabled:opacity-50 cursor-pointer",
+                        opt.tone,
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
                 {responseError ? (
                   <p className="text-xs font-medium text-status-red-fg">
@@ -545,6 +571,63 @@ export default function CitizenComplaintDetailPage() {
         If you disagree with the final outcome, you may escalate using the
         official municipal grievance or appeal route.
       </p>
+
+      <ConfirmDialog
+        open={Boolean(confirmChoice)}
+        title="Confirm Repair Response"
+        description={
+          confirmChoice
+            ? `Send "${RESPONSE_OPTIONS.find((o) => o.value === confirmChoice)?.label ?? confirmChoice}" (${qualityRating}/5 ★) to the ward officer? This step updates the permanent audit trail.`
+            : ""
+        }
+        confirmLabel="Confirm & send"
+        cancelLabel="Cancel"
+        tone={
+          confirmChoice === "NOT_FIXED"
+            ? "danger"
+            : confirmChoice === "PARTIALLY_FIXED"
+              ? "warning"
+              : "success"
+        }
+        busy={sending}
+        onConfirm={() => void handleConfirmResponse()}
+        onCancel={() => setConfirmChoice(null)}
+      />
+
+      {lightboxUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxUrl.label}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 sm:p-4 backdrop-blur-xs"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <div
+            className="relative w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <span className="text-sm font-semibold text-foreground">
+                {lightboxUrl.label}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLightboxUrl(null)}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                Close
+              </Button>
+            </div>
+            <img
+              src={lightboxUrl.url}
+              alt={lightboxUrl.label}
+              className="max-h-[75vh] w-full bg-slate-950 object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

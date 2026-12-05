@@ -8,6 +8,7 @@ import useSWR from "swr";
 import { AiPendingCard, AiResultCard } from "@/components/ai/AiResultCard";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
 import { Skeleton } from "@/components/shared/Skeleton";
@@ -717,49 +718,20 @@ export default function OfficerReviewPage() {
                 />
               </div>
 
-              {confirmVerify ? (
-                <div className="space-y-3 rounded-xl border border-status-green-border bg-status-green-bg/50 p-3.5">
-                  <p className="text-xs font-medium text-status-green-fg">
-                    Confirm marking this complaint Verified Complete? This closes
-                    the complaint.
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="success"
-                      disabled={submitting || !isOnline}
-                      onClick={() => void executeDecision()}
-                    >
-                      {submitting ? "Saving..." : "Confirm close"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={submitting}
-                      onClick={() => setConfirmVerify(false)}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button
-                  type="button"
-                  disabled={!reason.trim() || submitting || !isOnline}
-                  onClick={() => {
-                    if (decision === "VERIFIED_COMPLETE") {
-                      setConfirmVerify(true);
-                    } else {
-                      void executeDecision();
-                    }
-                  }}
-                  className="w-full bg-[#0F766E] text-white hover:bg-[#115E59]"
-                >
-                  {submitting ? "Saving..." : "Submit decision"}
-                </Button>
-              )}
+              <Button
+                type="button"
+                disabled={!reason.trim() || submitting || !isOnline}
+                onClick={() => {
+                  if (decision === "VERIFIED_COMPLETE") {
+                    setConfirmVerify(true);
+                  } else {
+                    void executeDecision();
+                  }
+                }}
+                className="w-full bg-[#0F766E] text-white hover:bg-[#115E59]"
+              >
+                {submitting ? "Saving..." : "Submit decision"}
+              </Button>
             </CardContent>
           </Card>
 
@@ -793,11 +765,11 @@ export default function OfficerReviewPage() {
           role="dialog"
           aria-modal="true"
           aria-label={lightboxUrl.label}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <div
-            className="relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-surface"
+            className="relative max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-surface"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -808,7 +780,7 @@ export default function OfficerReviewPage() {
                 type="button"
                 aria-label="Close full-size image"
                 onClick={() => setLightboxUrl(null)}
-                className="rounded-lg p-1.5 text-foreground-secondary hover:bg-muted cursor-pointer"
+                className="rounded-lg p-2 text-foreground-secondary hover:bg-muted cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -816,11 +788,26 @@ export default function OfficerReviewPage() {
             <img
               src={lightboxUrl.url}
               alt={lightboxUrl.label}
-              className="max-h-[80vh] w-auto object-contain"
+              className="max-h-[78vh] w-full object-contain bg-black"
             />
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmVerify}
+        title="Confirm Verified Closure"
+        description={`Mark ${formatComplaintId(data.id)} as Verified Complete? This closes the complaint permanently and recalculates ward and contractor performance ratings.`}
+        confirmLabel="Confirm close"
+        cancelLabel="Cancel"
+        tone="success"
+        busy={submitting}
+        onConfirm={() => {
+          setConfirmVerify(false);
+          void executeDecision();
+        }}
+        onCancel={() => setConfirmVerify(false)}
+      />
     </div>
   );
 }

@@ -323,9 +323,13 @@ export default function OfficerDashboardPage() {
         </Card>
       </div>
 
-      {/* Status + Department + Ward Filters */}
+      {/* Status + Department + Ward Filters (horizontal scroll on mobile) */}
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter complaints">
+        <div
+          className="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+          role="tablist"
+          aria-label="Filter complaints"
+        >
           {(
             [
               { key: "ALL", label: `${t("all")} (${complaints.length})` },
@@ -344,7 +348,7 @@ export default function OfficerDashboardPage() {
               aria-selected={filter === tab.key}
               onClick={() => setFilter(tab.key)}
               className={cn(
-                "h-9 cursor-pointer rounded-full border px-3.5 text-xs font-semibold transition-colors",
+                "min-h-[40px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition-colors",
                 filter === tab.key
                   ? "border-[#0F766E] bg-[#0F766E] text-white shadow-xs"
                   : "border-border-strong bg-surface text-foreground-secondary hover:bg-muted",
@@ -424,6 +428,20 @@ export default function OfficerDashboardPage() {
         <EmptyState
           title="No complaints in this view"
           description="Switch status, department, or ward filters above."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFilter("ALL");
+                setDeptFilter("ALL");
+                setWardFilter("ALL");
+              }}
+            >
+              Reset filters
+            </Button>
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -458,12 +476,18 @@ export default function OfficerDashboardPage() {
               >
                 <CardContent className="flex h-full flex-col justify-between gap-4 p-4">
                   <div className="flex items-start gap-4">
-                    <img
-                      src={item.photo_url}
-                      alt={item.title}
-                      onError={() => void mutate()}
-                      className="h-22 w-24 shrink-0 rounded-xl border border-border bg-muted object-cover"
-                    />
+                    {item.photo_url ? (
+                      <img
+                        src={item.photo_url}
+                        alt={item.title}
+                        onError={() => void mutate()}
+                        className="h-22 w-24 shrink-0 rounded-xl border border-border bg-muted object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-22 w-24 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-[11px] font-medium text-foreground-muted">
+                        No photo
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-xs font-semibold text-foreground-muted">
@@ -542,7 +566,7 @@ export default function OfficerDashboardPage() {
                   {/* Bottom Action Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                     {isAssignable ? (
-                      <div className="flex w-full flex-wrap items-center gap-2">
+                      <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                         <label className="sr-only" htmlFor={`assign-${item.id}`}>
                           Simulated contractors
                         </label>
@@ -557,7 +581,7 @@ export default function OfficerDashboardPage() {
                               [item.id]: e.target.value,
                             }))
                           }
-                          className="h-10 min-w-0 flex-1 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-[#0F766E]"
+                          className="col-span-2 h-11 sm:h-10 min-w-0 sm:flex-1 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-[#0F766E]"
                         >
                           <option value="">Assign contractor...</option>
                           {contractors.map((c) => (
@@ -576,7 +600,7 @@ export default function OfficerDashboardPage() {
                               [item.id]: Number(e.target.value),
                             }))
                           }
-                          className="h-10 rounded-xl border border-border-strong bg-surface px-2.5 text-xs font-medium text-foreground"
+                          className="col-span-2 sm:col-span-1 h-11 sm:h-10 rounded-xl border border-border-strong bg-surface px-2.5 text-xs font-medium text-foreground"
                         >
                           <option value={24}>24h SLA</option>
                           <option value={48}>48h SLA</option>
@@ -587,13 +611,13 @@ export default function OfficerDashboardPage() {
                           size="sm"
                           disabled={!picked || isRowLoading || !isOnline}
                           onClick={() => handleAssign(item.id)}
-                          className="h-10 bg-[#0F766E] px-4 text-white hover:bg-[#115E59]"
+                          className="h-11 sm:h-10 bg-[#0F766E] px-4 text-white hover:bg-[#115E59]"
                         >
                           {isRowLoading ? "Assigning..." : "Assign Work"}
                         </Button>
                         <Link
                           href={`/officer/review/${item.id}`}
-                          className="inline-flex h-10 items-center rounded-xl border border-border-strong bg-surface px-3 text-xs font-semibold text-foreground hover:bg-muted"
+                          className="inline-flex h-11 sm:h-10 items-center justify-center rounded-xl border border-border-strong bg-surface px-3 text-xs font-semibold text-foreground hover:bg-muted"
                         >
                           Review
                         </Link>

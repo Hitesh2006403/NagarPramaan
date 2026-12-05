@@ -173,7 +173,7 @@ export default function AdminPanelPage() {
                 onChange={(e) => setNewWardName(e.target.value)}
                 placeholder="e.g. Ward 07 — Indiranagar Park"
                 aria-label="New ward name"
-                className="h-10 flex-1 rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-slate-800"
+                className="h-11 min-h-[44px] w-full rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-2 focus-visible:outline-slate-800 sm:flex-1"
               />
               <Button
                 type="submit"
@@ -185,7 +185,7 @@ export default function AdminPanelPage() {
                 {creatingWard ? "Adding..." : "Add ward"}
               </Button>
             </div>
-            <div className="grid gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <input
                 type="number"
                 step="any"
@@ -193,7 +193,7 @@ export default function AdminPanelPage() {
                 onChange={(e) => setNewWardLat(e.target.value)}
                 placeholder="Center Lat (opt)"
                 aria-label="Ward center latitude"
-                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+                className="h-10 sm:h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
               />
               <input
                 type="number"
@@ -202,7 +202,7 @@ export default function AdminPanelPage() {
                 onChange={(e) => setNewWardLng(e.target.value)}
                 placeholder="Center Lng (opt)"
                 aria-label="Ward center longitude"
-                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+                className="h-10 sm:h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
               />
               <input
                 type="number"
@@ -210,7 +210,7 @@ export default function AdminPanelPage() {
                 onChange={(e) => setNewWardRadius(e.target.value)}
                 placeholder="Radius meters (3000)"
                 aria-label="Ward radius in meters"
-                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+                className="h-10 sm:h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
               />
               <input
                 type="text"
@@ -218,7 +218,7 @@ export default function AdminPanelPage() {
                 onChange={(e) => setNewWardKeywords(e.target.value)}
                 placeholder="Area keywords (comma sep)"
                 aria-label="Ward area keywords"
-                className="h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
+                className="h-10 sm:h-9 rounded-xl border border-border bg-surface px-3 text-xs text-foreground"
               />
             </div>
           </form>
@@ -315,14 +315,14 @@ export default function AdminPanelPage() {
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-3 lg:w-auto">
                       <select
                         aria-label={`Role for ${u.email ?? u.id}`}
                         value={draft.role}
                         onChange={(e) =>
                           setDraft(u, { role: e.target.value as Role })
                         }
-                        className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
+                        className="h-11 sm:h-10 w-full sm:w-auto rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
                       >
                         {ROLES.map((r) => (
                           <option key={r} value={r}>
@@ -338,7 +338,7 @@ export default function AdminPanelPage() {
                           onChange={(e) =>
                             setDraft(u, { ward_id: e.target.value })
                           }
-                          className="h-10 rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
+                          className="h-11 sm:h-10 w-full sm:w-auto rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-slate-800"
                         >
                           <option value="">Select ward...</option>
                           {(wards ?? []).map((w) => (
@@ -349,27 +349,29 @@ export default function AdminPanelPage() {
                         </select>
                       ) : null}
 
-                      <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
-                        <input
-                          type="checkbox"
-                          checked={draft.approved}
-                          onChange={(e) =>
-                            setDraft(u, { approved: e.target.checked })
-                          }
-                          className="h-4 w-4 rounded border-border-strong accent-slate-800"
-                        />
-                        Approved
-                      </label>
+                      <div className="flex items-center justify-between gap-3 sm:justify-start">
+                        <label className="inline-flex min-h-[40px] items-center gap-2 text-xs font-medium text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={draft.approved}
+                            onChange={(e) =>
+                              setDraft(u, { approved: e.target.checked })
+                            }
+                            className="h-4 w-4 rounded border-border-strong accent-slate-800"
+                          />
+                          Approved
+                        </label>
 
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={isSaving}
-                        onClick={() => void handleSaveUser(u)}
-                        className="bg-[#1E293B] text-white hover:bg-[#0F172A]"
-                      >
-                        {isSaving ? "Saving..." : "Save"}
-                      </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isSaving}
+                          onClick={() => void handleSaveUser(u)}
+                          className="bg-[#1E293B] text-white hover:bg-[#0F172A]"
+                        >
+                          {isSaving ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

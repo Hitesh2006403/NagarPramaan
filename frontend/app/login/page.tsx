@@ -99,14 +99,17 @@ function UnifiedLoginInner() {
     }
   }, [initialErrorParam]);
 
+  const isRedirectingRef = React.useRef(false);
+
   React.useEffect(() => {
-    if (isLoading || !currentRole || error) {
+    if (isLoading || !currentRole || error || submitting || isRedirectingRef.current) {
       return;
     }
     if (currentRole === selectedRole || currentRole === "ADMIN") {
+      isRedirectingRef.current = true;
       router.replace(ROLE_HOME_ROUTE[currentRole]);
     }
-  }, [currentRole, error, isLoading, router, selectedRole]);
+  }, [currentRole, error, isLoading, router, selectedRole, submitting]);
 
   const activeTab =
     PUBLIC_TABS.find((t) => t.role === selectedRole) ?? PUBLIC_TABS[0]!;
@@ -132,7 +135,8 @@ function UnifiedLoginInner() {
           setMode("signin");
           return;
         }
-        router.replace(ROLE_HOME_ROUTE[result.role]);
+        isRedirectingRef.current = true;
+        window.location.assign(ROLE_HOME_ROUTE[result.role]);
         return;
       }
 
@@ -143,7 +147,8 @@ function UnifiedLoginInner() {
         );
         return;
       }
-      router.replace(ROLE_HOME_ROUTE[signedInRole]);
+      isRedirectingRef.current = true;
+      window.location.assign(ROLE_HOME_ROUTE[signedInRole]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Authentication failed right now.",
@@ -185,26 +190,26 @@ function UnifiedLoginInner() {
     currentRole !== "ADMIN";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl items-center px-4 py-8 sm:px-6">
+    <main className="mx-auto flex min-h-screen max-w-5xl items-center px-3 py-5 sm:px-6 sm:py-8">
       <div className="grid w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_8px_30px_rgb(15,23,42,0.06)] md:grid-cols-12">
-        {/* Left role-themed Gov-Tech identity panel (clean & minimal) */}
+        {/* Left role-themed Gov-Tech identity panel (compact on mobile so form sits above fold) */}
         <section
           className={cn(
-            "flex flex-col justify-between p-7 text-white transition-colors duration-300 sm:p-9 md:col-span-5",
+            "flex flex-col justify-between p-5 text-white transition-colors duration-300 sm:p-8 md:p-9 md:col-span-5",
             roleTheme.heroBg,
           )}
         >
-          <div className="space-y-5">
+          <div className="space-y-3 md:space-y-5">
             <BrandLogo dark />
 
-            <div className="space-y-2.5 pt-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
+            <div className="space-y-1.5 pt-1 md:space-y-2.5 md:pt-4">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-white/70">
                 {t("brandTagline")}
               </p>
-              <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
+              <h1 className="font-heading text-xl font-bold tracking-tight sm:text-2xl md:text-[28px] leading-snug">
                 {PORTAL_NAMES_I18N[lang][selectedRole]}
               </h1>
-              <p className="text-sm leading-relaxed text-white/85">
+              <p className="text-xs leading-relaxed text-white/85 sm:text-sm">
                 {lang === "kn"
                   ? selectedRole === "CITIZEN"
                     ? "ನೇರ ಕ್ಯಾಮೆರಾ GPS ಸಾಕ್ಷ್ಯದೊಂದಿಗೆ ದೂರು ಸಲ್ಲಿಸಿ ಮತ್ತು ಪೂರ್ಣಗೊಂಡ ದುರಸ್ತಿಗಳನ್ನು ದೃಢೀಕರಿಸಿ."
@@ -216,7 +221,7 @@ function UnifiedLoginInner() {
             </div>
           </div>
 
-          <p className="mt-8 text-xs text-white/70">
+          <p className="mt-4 hidden text-xs text-white/70 md:mt-8 md:block">
             {selectedRole === "OFFICER"
               ? lang === "kn"
                 ? "ಅಧಿಕೃತ ಇಮೇಲ್ ಅಗತ್ಯವಿದೆ (.gov.in, .nic.in, .ac.in, .edu.in)"
@@ -257,14 +262,21 @@ function UnifiedLoginInner() {
                         setInfoMessage(null);
                       }}
                       className={cn(
-                        "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition-all cursor-pointer",
+                        "flex min-h-[42px] items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-[11px] font-semibold transition-all cursor-pointer sm:gap-1.5 sm:px-2 sm:text-xs",
                         active
                           ? cn("bg-surface shadow-xs", theme.accentText)
                           : "text-foreground-secondary hover:text-foreground",
                       )}
                     >
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{ROLE_LABELS_I18N[lang][tab.role]}</span>
+                      <Icon className="hidden h-3.5 w-3.5 shrink-0 min-[400px]:inline-block" aria-hidden="true" />
+                      {tab.role === "OFFICER" && lang === "en" ? (
+                        <>
+                          <span className="sm:hidden">Officer</span>
+                          <span className="hidden sm:inline">{ROLE_LABELS_I18N[lang][tab.role]}</span>
+                        </>
+                      ) : (
+                        <span className="truncate">{ROLE_LABELS_I18N[lang][tab.role]}</span>
+                      )}
                     </button>
                   );
                 })}

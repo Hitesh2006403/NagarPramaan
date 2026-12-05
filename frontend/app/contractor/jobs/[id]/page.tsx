@@ -228,12 +228,18 @@ export default function ContractorJobDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <img
-                src={job.before_photo_url}
-                alt="Reference photo"
-                onError={() => void mutate()}
-                className="h-64 w-full rounded-xl border border-border bg-muted object-cover sm:h-72"
-              />
+              {job.before_photo_url ? (
+                <img
+                  src={job.before_photo_url}
+                  alt="Reference photo"
+                  onError={() => void mutate()}
+                  className="h-64 w-full rounded-xl border border-border bg-muted object-cover sm:h-72"
+                />
+              ) : (
+                <div className="flex h-48 w-full items-center justify-center rounded-xl border border-border bg-muted text-xs text-foreground-muted">
+                  Reference photo unavailable
+                </div>
+              )}
               <p className="text-xs text-foreground-secondary">
                 Match the camera angle and stand at the complaint site so GPS verification confirms site proximity.
               </p>

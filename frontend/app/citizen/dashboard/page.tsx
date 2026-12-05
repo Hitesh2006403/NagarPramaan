@@ -133,7 +133,8 @@ export default function CitizenDashboardPage() {
   const complaints = data?.complaints ?? [];
   const nearbyComplaints = nearbyData?.complaints ?? [];
   const notifications = notifData?.notifications ?? [];
-  const unreadNotifs = notifData?.unread_count ?? 0;
+  const unreadNotifications = notifications.filter((n) => !n.is_read);
+  const unreadNotifs = unreadNotifications.length;
   const wardRatings = (ratingsData?.ward_ratings ?? []).filter(
     (w) => w.total_complaints > 0,
   );
@@ -211,7 +212,7 @@ export default function CitizenDashboardPage() {
       <ProfileBannerCard />
 
       {/* Nearby Citizen Repair Verification Alerts */}
-      {notifications.length > 0 ? (
+      {unreadNotifications.length > 0 ? (
         <section
           data-testid="nearby-alerts-section"
           className="rounded-2xl border border-status-amber-border bg-status-amber-bg/25 p-4 sm:p-5 space-y-3"
@@ -248,7 +249,7 @@ export default function CitizenDashboardPage() {
           </div>
 
           <div className="grid gap-2.5 md:grid-cols-2">
-            {notifications.slice(0, 4).map((n) => (
+            {unreadNotifications.slice(0, 4).map((n) => (
               <div
                 key={n.id}
                 className={cn(
@@ -377,7 +378,7 @@ export default function CitizenDashboardPage() {
           role="tablist"
           aria-label="Filter complaints"
         >
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-nowrap gap-2 overflow-x-auto no-scrollbar pb-1 max-w-full sm:flex-wrap sm:overflow-visible sm:pb-0">
             {(
               [
                 { key: "ALL", label: `${t("filterAll")} (${complaints.length})` },
@@ -393,7 +394,7 @@ export default function CitizenDashboardPage() {
                 aria-selected={filter === tab.key}
                 onClick={() => setFilter(tab.key)}
                 className={cn(
-                  "h-9 cursor-pointer rounded-full border px-4 text-xs font-semibold transition-colors",
+                  "min-h-[40px] sm:min-h-0 sm:h-9 shrink-0 cursor-pointer rounded-full border px-4 text-xs font-semibold whitespace-nowrap transition-colors",
                   filter === tab.key
                     ? "border-primary bg-primary text-white shadow-xs"
                     : "border-border-strong bg-surface text-foreground-secondary hover:bg-muted",
@@ -444,6 +445,11 @@ export default function CitizenDashboardPage() {
         <EmptyState
           title={t("noComplaintsFilter")}
           description={t("noComplaintsFilterDesc")}
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => setFilter("ALL")}>
+              {t("filterAll")}
+            </Button>
+          }
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -468,12 +474,18 @@ export default function CitizenDashboardPage() {
                   )}
                 >
                   <div className="relative h-44 w-full overflow-hidden bg-muted">
-                    <img
-                      src={item.photo_url}
-                      alt={item.title}
-                      onError={() => void mutate()}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-                    />
+                    {item.photo_url ? (
+                      <img
+                        src={item.photo_url}
+                        alt={item.title}
+                        onError={() => void mutate()}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs text-foreground-muted">
+                        {t("photoUnavailable")}
+                      </div>
+                    )}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent" />
 
                     <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5">
@@ -795,16 +807,6 @@ export default function CitizenDashboardPage() {
           </div>
         )}
       </section>
-
-      {/* Floating action button on mobile */}
-      <Link
-        href="/citizen/report"
-        aria-label="Report issue"
-        className="fixed right-4 bottom-20 z-20 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-white shadow-lg transition-transform active:scale-[0.97] sm:hidden"
-      >
-        <Plus className="h-4 w-4" aria-hidden="true" />
-        Report issue
-      </Link>
     </div>
   );
 }

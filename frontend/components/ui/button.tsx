@@ -20,10 +20,10 @@ const buttonVariants = cva(
           "bg-status-amber-accent text-foreground hover:bg-status-amber-border shadow-xs",
       },
       size: {
-        sm: "h-9 px-3.5 text-xs",
-        md: "h-10.5 px-4 text-sm",
-        lg: "h-12 px-5 text-sm sm:text-base",
-        icon: "h-10 w-10",
+        sm: "min-h-[40px] sm:min-h-[36px] px-3.5 text-xs",
+        md: "min-h-[44px] sm:min-h-[42px] px-4 text-sm",
+        lg: "min-h-[48px] px-5 text-sm sm:text-base",
+        icon: "h-11 w-11 sm:h-10 sm:w-10",
       },
     },
     defaultVariants: {

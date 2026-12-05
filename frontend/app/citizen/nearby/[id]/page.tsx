@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import useSWR from "swr";
 import { AiResultCard } from "@/components/ai/AiResultCard";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import {
@@ -56,13 +57,13 @@ export default function NearbyRepairVerificationPage() {
   );
 
   const [choice, setChoice] = React.useState<CitizenResponseInput | null>(null);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [qualityRating, setQualityRating] = React.useState<number>(5);
   const [comment, setComment] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [submitErr, setSubmitErr] = React.useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeVerification = async () => {
     if (!choice || !data) return;
     setSubmitting(true);
     setSubmitErr(null);
@@ -90,6 +91,7 @@ export default function NearbyRepairVerificationPage() {
         comment: comment.trim() || undefined,
         ...coords,
       });
+      setConfirmOpen(false);
       setChoice(null);
       setComment("");
       showToast({
@@ -104,9 +106,16 @@ export default function NearbyRepairVerificationPage() {
       setSubmitErr(
         err instanceof Error ? err.message : "Could not submit verification.",
       );
+      setConfirmOpen(false);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!choice || !data) return;
+    setConfirmOpen(true);
   };
 
   if (isLoading) {
@@ -450,6 +459,26 @@ export default function NearbyRepairVerificationPage() {
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title={
+          lang === "kn"
+            ? "ಸ್ವತಂತ್ರ ಪರಿಶೀಲನೆಯನ್ನು ದೃಢೀಕರಿಸಿ"
+            : "Confirm Independent Repair Verification"
+        }
+        description={
+          choice
+            ? `Submit "${choice.replaceAll("_", " ")}" (${qualityRating}/5 ★) for ${formatComplaintId(data.id)}? Ward officers and performance ratings will record your response.`
+            : ""
+        }
+        confirmLabel={t("submitVerification")}
+        cancelLabel={t("back")}
+        tone={choice === "NOT_FIXED" ? "danger" : choice === "PARTIALLY_FIXED" ? "warning" : "primary"}
+        busy={submitting}
+        onConfirm={() => void executeVerification()}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

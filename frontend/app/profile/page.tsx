@@ -83,7 +83,7 @@ export default function UserProfilePage() {
       ) : (
       <>
       <Card className={cn("overflow-hidden", roleTheme.leftStripeClass)}>
-        <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-6">
           {profile?.avatar_url ? (
             <img
               src={profile.avatar_url}
@@ -203,7 +203,7 @@ export default function UserProfilePage() {
               <Button
                 type="submit"
                 disabled={saving}
-                className={cn("text-white", roleTheme.primaryBg, roleTheme.primaryHover)}
+                className={cn("w-full text-white sm:w-auto", roleTheme.primaryBg, roleTheme.primaryHover)}
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
                 {saving ? "Saving..." : "Save display name"}

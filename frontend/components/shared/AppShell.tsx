@@ -96,9 +96,12 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+      <header
+        className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
+        <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <Link
               href={ROLE_HOME_ROUTE[activeRole]}
               className="shrink-0 focus-visible:outline-2 focus-visible:outline-primary rounded-xl"
@@ -107,7 +110,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <LanguageSwitcher compact />
 
             <Link
@@ -156,7 +159,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
             ) : (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
+                  "hidden min-[430px]:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
                   roleTheme.badgeClasses,
                 )}
               >
@@ -169,9 +172,9 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
               type="button"
               onClick={handleSignOut}
               aria-label={t("signOut")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:bg-muted hover:text-foreground cursor-pointer"
+              className="inline-flex h-10 sm:h-8 items-center gap-1.5 rounded-lg border border-border/60 sm:border-transparent px-2.5 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:bg-muted hover:text-foreground cursor-pointer"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogOut className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">{t("signOut")}</span>
             </button>
           </div>
@@ -190,7 +193,7 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
         </div>
       ) : null}
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-7 px-4 py-6 pb-24 sm:px-6 md:py-8 md:pb-12">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-7 px-3.5 py-5 pb-28 sm:px-6 md:py-8 md:pb-12">
         {navItems.length > 0 ? (
           <aside
             aria-label="Primary navigation"
@@ -249,10 +252,10 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
       {navItems.length > 0 ? (
         <nav
           aria-label="Mobile navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <div className="mx-auto flex max-w-md items-center justify-around px-2 py-1.5">
+          <div className="mx-auto flex max-w-md items-stretch justify-around gap-1 px-2 py-1.5">
             {navItems.map((item) => {
               const active =
                 pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -260,15 +263,18 @@ export function AppShell({ children, expectedRole }: AppShellProps) {
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-[44px] min-w-[68px] flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 text-[11px] font-medium transition-colors",
+                    "relative flex min-h-[48px] flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium transition-colors",
                     active
                       ? cn("font-semibold", roleTheme.softBg, roleTheme.accentText)
-                      : "text-foreground-secondary",
+                      : "text-foreground-secondary hover:bg-muted/60",
                   )}
                 >
                   <NavIcon icon={item.icon} />
-                  <span>{getNavLabel(item.href, item.label, lang)}</span>
+                  <span className="max-w-full truncate">
+                    {getNavLabel(item.href, item.label, lang)}
+                  </span>
                 </Link>
               );
             })}

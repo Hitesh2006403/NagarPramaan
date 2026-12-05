@@ -5,8 +5,6 @@ import Link from "next/link";
 import {
   Camera,
   CheckCircle2,
-  Clock,
-  MapPin,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -14,6 +12,7 @@ import {
 import { useSWRConfig } from "swr";
 import { z } from "zod";
 import { AuthenticityBanner } from "@/components/evidence/AuthenticityBanner";
+import { GpsTelemetryBar } from "@/components/field/GpsTelemetryBar";
 import { useI18n } from "@/components/shared/LanguageProvider";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DepartmentBadge, PriorityChip } from "@/components/shared/PriorityDepartmentChips";
@@ -29,7 +28,6 @@ import {
   type CapturedFrame,
   captureVideoFrameToJpeg,
   classifyCameraError,
-  formatGeoCoordinates,
   type GpsFix,
   type GpsTrackerStatus,
   lookupAreaName,
@@ -356,7 +354,7 @@ export default function CitizenReportPage() {
             <div
               key={item.num}
               className={cn(
-                "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors",
+                "flex items-center gap-2 rounded-xl px-2.5 py-2 text-[11px] font-semibold leading-tight transition-colors sm:gap-2.5 sm:px-3.5 sm:py-2.5 sm:text-xs",
                 active
                   ? "bg-primary-soft text-primary"
                   : completed
@@ -376,7 +374,7 @@ export default function CitizenReportPage() {
               >
                 {completed ? "✓" : item.num}
               </span>
-              <span className="truncate">{item.label}</span>
+              <span className="min-w-0 break-words">{item.label}</span>
             </div>
           );
         })}
@@ -545,7 +543,7 @@ export default function CitizenReportPage() {
                     id="issue-ward"
                     value={wardId}
                     onChange={(e) => setWardId(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-border-strong bg-surface px-3.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+                    className="min-h-[44px] w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <option value="">{t("autoDetectWardOpt")}</option>
                     {wards.map((w) => (
@@ -557,29 +555,20 @@ export default function CitizenReportPage() {
                 </div>
               </div>
 
-              {/* Live GPS Telemetry Bar */}
-              <div className="rounded-xl border border-border bg-background p-3.5 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                    <MapPin
-                      className={cn(
-                        "h-4 w-4",
-                        gpsFix ? "text-status-green-fg" : "text-primary",
-                      )}
-                      aria-hidden="true"
-                    />
-                    {gpsFix
-                      ? `${gpsFix.areaName ? `${gpsFix.areaName} · ` : "Live GPS Locked: "}${formatGeoCoordinates(gpsFix.latitude, gpsFix.longitude)} (±${gpsFix.accuracy} m)`
-                      : gpsStatus === "unavailable"
-                        ? "GPS Unavailable — Photo will be marked Pending Review"
-                        : "GPS Tracker: Acquiring live coordinates..."}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-foreground-muted">
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    Camera-only
-                  </span>
-                </div>
-              </div>
+              {/* Live GPS Telemetry & Accuracy Indicator */}
+              <GpsTelemetryBar
+                gpsFix={gpsFix}
+                gpsStatus={gpsStatus}
+                extraTag="Camera-only"
+                onRetryFix={() =>
+                  void acquireFreshGpsFix().then((fix) => {
+                    if (fix) {
+                      setGpsFix(fix);
+                      setGpsStatus("locked");
+                    }
+                  })
+                }
+              />
 
               {/* Live camera capture (Zero file input) */}
               <div className="space-y-3">
@@ -650,7 +639,7 @@ export default function CitizenReportPage() {
                       size="lg"
                       disabled={!streamReady}
                       onClick={handleCapturePhoto}
-                      className="w-full"
+                      className="min-h-[52px] w-full text-base sm:text-sm"
                     >
                       <Camera className="h-5 w-5" aria-hidden="true" />
                       {streamReady

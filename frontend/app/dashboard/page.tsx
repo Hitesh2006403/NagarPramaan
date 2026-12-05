@@ -197,7 +197,7 @@ export default function AccountabilityDashboardPage() {
         <>
           {/* Executive Hero Metric Card */}
           <Card className="border-t-4 border-t-[#0F766E]">
-            <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+            <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
               <div className="space-y-1.5">
                 <p className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
                   Verified Closure Rate
@@ -331,29 +331,59 @@ export default function AccountabilityDashboardPage() {
                   </ResponsiveContainer>
                 </div>
 
-                <table className="sr-only">
-                  <caption>Closure rate by ward</caption>
-                  <thead>
-                    <tr>
-                      <th>Ward</th>
-                      <th>Verified</th>
-                      <th>Claimed</th>
-                      <th>Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {wardChartData.map((row) => (
-                      <tr key={row.ward_name}>
-                        <td>{row.ward_name}</td>
-                        <td>{row.numerator}</td>
-                        <td>{row.denominator}</td>
-                        <td>
-                          {row.denominator === 0 ? "no data" : `${row.rate}%`}
-                        </td>
+                {/* Mobile ward breakdown cards */}
+                <div className="mt-4 grid gap-2.5 sm:hidden">
+                  {wardChartData.map((row) => (
+                    <div
+                      key={row.ward_name}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-foreground">
+                          {row.ward_name}
+                        </p>
+                        <p className="text-[11px] text-foreground-secondary">
+                          {row.numerator} verified of {row.denominator} claimed
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-[#0F766E]/25 bg-[#0F766E]/10 px-2.5 py-1 font-bold tabular-nums text-[#0F766E]">
+                        {row.denominator === 0 ? "No data" : `${row.rate}%`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 hidden overflow-x-auto sm:block">
+                  <table className="w-full text-left text-xs">
+                    <caption className="sr-only">Closure rate by ward</caption>
+                    <thead>
+                      <tr className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">
+                        <th className="py-2 pr-3">Ward</th>
+                        <th className="py-2 px-3">Verified</th>
+                        <th className="py-2 px-3">Claimed</th>
+                        <th className="py-2 pl-3 text-right">Rate</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {wardChartData.map((row) => (
+                        <tr key={row.ward_name}>
+                          <td className="py-2 pr-3 font-medium text-foreground">
+                            {row.ward_name}
+                          </td>
+                          <td className="py-2 px-3 tabular-nums text-foreground-secondary">
+                            {row.numerator}
+                          </td>
+                          <td className="py-2 px-3 tabular-nums text-foreground-secondary">
+                            {row.denominator}
+                          </td>
+                          <td className="py-2 pl-3 text-right font-semibold tabular-nums text-[#0F766E]">
+                            {row.denominator === 0 ? "No data" : `${row.rate}%`}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
 

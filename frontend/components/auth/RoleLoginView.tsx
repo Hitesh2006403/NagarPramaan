@@ -97,14 +97,17 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
     }
   }, []);
 
+  const isRedirectingRef = React.useRef(false);
+
   React.useEffect(() => {
-    if (isLoading || !currentRole) {
+    if (isLoading || !currentRole || submitting || isRedirectingRef.current) {
       return;
     }
     if (currentRole === portalRole) {
+      isRedirectingRef.current = true;
       router.replace(ROLE_HOME_ROUTE[currentRole]);
     }
-  }, [currentRole, isLoading, portalRole, router]);
+  }, [currentRole, isLoading, portalRole, router, submitting]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,7 +121,8 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
         );
         return;
       }
-      router.replace(ROLE_HOME_ROUTE[signedInRole]);
+      isRedirectingRef.current = true;
+      window.location.assign(ROLE_HOME_ROUTE[signedInRole]);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to sign in right now.",
@@ -156,31 +160,31 @@ export function RoleLoginView({ portalRole }: { portalRole: Role }) {
     !isLoading && currentRole !== null && currentRole !== portalRole;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl items-center px-4 py-8 sm:px-6">
+    <main className="mx-auto flex min-h-screen max-w-5xl items-center px-3 py-5 sm:px-6 sm:py-8">
       <div className="grid w-full overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_8px_30px_rgb(15,23,42,0.06)] md:grid-cols-12">
         <section
           className={cn(
-            "flex flex-col justify-between p-7 text-white sm:p-9 md:col-span-5",
+            "flex flex-col justify-between p-5 text-white sm:p-8 md:p-9 md:col-span-5",
             roleTheme.heroBg,
           )}
         >
-          <div className="space-y-5">
+          <div className="space-y-3 md:space-y-5">
             <BrandLogo dark />
 
-            <div className="space-y-2.5 pt-4">
-              <p className="text-xs font-semibold uppercase tracking-widest text-white/70">
+            <div className="space-y-1.5 pt-1 md:space-y-2.5 md:pt-4">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-white/70">
                 {t("brandTagline")}
               </p>
-              <h1 className="font-heading text-2xl font-bold tracking-tight sm:text-[28px] leading-snug">
+              <h1 className="font-heading text-xl font-bold tracking-tight sm:text-2xl md:text-[28px] leading-snug">
                 {PORTAL_NAMES_I18N[lang][portalRole]}
               </h1>
-              <p className="text-sm leading-relaxed text-white/85">
+              <p className="text-xs leading-relaxed text-white/85 sm:text-sm">
                 {copy.subtitle}
               </p>
             </div>
           </div>
 
-          <div className="mt-8 flex items-center justify-between text-xs text-white/70">
+          <div className="mt-4 flex items-center justify-between text-xs text-white/70 md:mt-8">
             <span>NagarPramaan</span>
             {copy.showBackToPortals ? (
               <Link

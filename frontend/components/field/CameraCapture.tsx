@@ -3,14 +3,13 @@
 import * as React from "react";
 import {
   Camera,
-  Clock,
   Eye,
   EyeOff,
-  MapPin,
   RefreshCw,
   RotateCcw,
   Upload,
 } from "lucide-react";
+import { GpsTelemetryBar } from "@/components/field/GpsTelemetryBar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { UploadEvidenceResponse } from "@/lib/client/contract";
@@ -21,7 +20,6 @@ import {
   type CapturedFrame,
   captureVideoFrameToJpeg,
   classifyCameraError,
-  formatGeoCoordinates,
   type GpsFix,
   type GpsTrackerStatus,
   lookupAreaName,
@@ -218,24 +216,20 @@ export function CameraCapture({
           </Button>
         </div>
 
-        {/* Live GPS & time chips */}
-        <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground-secondary">
-            <MapPin
-              className={`h-3.5 w-3.5 ${gpsFix ? "text-status-green-fg" : "text-primary"}`}
-              aria-hidden="true"
-            />
-            {gpsFix
-              ? `${gpsFix.areaName ? `${gpsFix.areaName} · ` : ""}${formatGeoCoordinates(gpsFix.latitude, gpsFix.longitude)} (±${gpsFix.accuracy} m)`
-              : gpsStatus === "unavailable"
-                ? "GPS unavailable — enable location for verified geo-tag"
-                : "Acquiring live GPS fix..."}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground-secondary">
-            <Clock className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
-            {formattedTime}
-          </span>
-        </div>
+        {/* Live GPS accuracy meter & time badge */}
+        <GpsTelemetryBar
+          gpsFix={gpsFix}
+          gpsStatus={gpsStatus}
+          extraTag={formattedTime}
+          onRetryFix={() =>
+            void acquireFreshGpsFix().then((fix) => {
+              if (fix) {
+                setGpsFix(fix);
+                setGpsStatus("locked");
+              }
+            })
+          }
+        />
 
         {captured ? (
           <div className="space-y-4">
@@ -348,7 +342,7 @@ export function CameraCapture({
               size="lg"
               disabled={!streamReady}
               onClick={handleCapture}
-              className="w-full"
+              className="min-h-[52px] w-full text-base sm:text-sm"
             >
               <Camera className="h-5 w-5" aria-hidden="true" />
               {streamReady ? `Take ${evidenceType} photo` : "Starting camera..."}
